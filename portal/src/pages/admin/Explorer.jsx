@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
@@ -15,7 +15,7 @@ export default function Explorer() {
   const dir = useQuery({ queryKey: ['admin', 'directory'], queryFn: () => get('/admin/directory'), staleTime: 300000 });
   // Never open on an empty panel: default to a section, the first faculty member or the first room
   const fallback = mode === 'section' ? (dir.data?.sections.some(s => s.section === 'B16') ? 'B16' : dir.data?.sections[0]?.section)
-    : mode === 'teacher' ? dir.data?.teachers[0]?.id : dir.data?.rooms[0];
+    : mode === 'teacher' ? (dir.data?.teachers.find(t => t.name === 'Dr. Rakesh Panda') || [...(dir.data?.teachers || [])].sort((a, b) => b.courses.length - a.courses.length)[0])?.id : dir.data?.rooms[0];
   const selected = params.get(mode) || fallback || '';
 
   const items = useMemo(() => {
@@ -23,11 +23,19 @@ export default function Explorer() {
     if (!d) return [];
     const ql = q.toLowerCase();
     if (mode === 'section') return d.sections.filter(s => s.section.toLowerCase().includes(ql)).map(s => ({ key: s.section, label: s.section, sub: `${s.core ? `Scheme ${s.scheme}` : 'Elective'} · ${s.students} students` }));
-    if (mode === 'teacher') return d.teachers.filter(t => t.name.toLowerCase().includes(ql) || (t.department || '').toLowerCase().includes(ql)).map(t => ({ key: t.id, label: t.name, sub: `${t.department || 'Faculty'} · ${[...new Set(t.courses.map(c => c.section))].length} sections`, avatar: true }));
+    if (mode === 'teacher') return d.teachers.filter(t => t.name.toLowerCase().includes(ql) || (t.department || '').toLowerCase().includes(ql)).map(t => ({ key: t.id, label: t.name, sub: (() => { const n = new Set(t.courses.map(c => c.section)).size; return `${t.department || 'Faculty'} · ${n} ${n === 1 ? 'section' : 'sections'}`; })(), avatar: true }));
     return d.rooms.filter(r => r.toLowerCase().includes(ql)).map(r => ({ key: r, label: r, sub: 'Room' }));
   }, [dir.data, mode, q]);
 
   const pick = key => setParams({ [mode]: key });
+  const listRef = useRef(null);
+  useEffect(() => {
+    const box = listRef.current;
+    const el = box && [...box.querySelectorAll('[data-key]')].find(b => b.dataset.key === selected);
+    if (!el) return;
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    if (top < box.scrollTop || top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top - box.clientHeight / 2 + el.offsetHeight / 2;
+  }, [mode, selected, dir.isLoading]);
   const label = mode === 'teacher' ? dir.data?.teachers.find(t => t.id === selected)?.name : selected;
   const query = selected ? (mode === 'section' ? `&section=${encodeURIComponent(selected)}` : mode === 'teacher' ? `&teacherId=${selected}` : `&room=${encodeURIComponent(selected)}`) : '';
 
@@ -46,9 +54,9 @@ export default function Explorer() {
       <aside className="card !rounded-2xl p-3 lg:sticky lg:top-20 self-start">
         <Segmented id="exp" className="w-full mb-3 [&>button]:flex-1" value={mode} onChange={m => { setMode(m); setQ(''); }} options={[{ value: 'section', label: <><Users className="h-3.5 w-3.5" />Section</> }, { value: 'teacher', label: <><Presentation className="h-3.5 w-3.5" />Faculty</> }, { value: 'room', label: <><DoorOpen className="h-3.5 w-3.5" />Room</> }]} />
         <div className="relative mb-2"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-3" /><input className="input !h-10 !pl-9" placeholder={`Find ${mode}…`} value={q} onChange={e => setQ(e.target.value)} /></div>
-        <div className="max-h-[60vh] overflow-y-auto -mx-1 px-1">
+        <div ref={listRef} className="max-h-[60vh] overflow-y-auto -mx-1 px-1">
           {dir.isLoading ? <Skeleton className="h-64" /> : items.slice(0, 200).map(it => (
-            <button key={it.key} onClick={() => pick(it.key)} className={clsx('w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition', selected === it.key ? 'bg-primary/10 text-primary' : 'hover:bg-surface-2')}>
+            <button key={it.key} data-key={it.key} onClick={() => pick(it.key)} className={clsx('w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition', selected === it.key ? 'bg-primary/10 text-primary' : 'hover:bg-surface-2')}>
               {it.avatar ? <Avatar name={it.label} size={28} /> : <span className={clsx('h-7 w-7 rounded-lg grid place-items-center text-[10px] font-bold', selected === it.key ? 'bg-primary text-white' : 'bg-surface-2 text-ink-2')}>{mode === 'room' ? <DoorOpen className="h-3.5 w-3.5" /> : it.label.slice(0, 3)}</span>}
               <span className="min-w-0"><span className="block text-sm font-semibold truncate">{it.label}</span><span className="block text-[11px] text-ink-3 truncate">{it.sub}</span></span>
             </button>

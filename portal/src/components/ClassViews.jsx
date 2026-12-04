@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { MapPin, Clock, Users, ArrowRight, X, StickyNote, CalendarClock, User2 } from 'lucide-react';
 import { fmtTime, fmtDay, fmtLongDay, minutesOfDay } from '../lib/time';
 import { displayStatus, OFF, TONE, courseHue } from '../lib/status';
-import { CourseBadge, StatusChip, Flash, spring, Avatar } from './ui';
+import { CourseBadge, StatusChip, Flash, spring, Avatar, useEscape } from './ui';
 
 export function RoomText({ occ, className, noIcon }) {
   const moved = occ.originalRoom && occ.originalRoom !== occ.room;
@@ -99,6 +99,7 @@ export function DayTimeline({ items, now, onOpen, role }) {
 
 /** Slide-over with a class's details */
 export function ClassDrawer({ occ, onClose, children }) {
+  useEscape(!!occ, onClose);
   return (
     <AnimatePresence>
       {occ && (
@@ -192,7 +193,7 @@ export function WeekGrid({ days, items, now, onOpen, role, todayKey }) {
                 <div className="flex items-baseline gap-2">
                   <span className={clsx('font-display text-xl font-extrabold', d.key === todayKey && 'text-primary')}>{d.dayNum}</span>
                   {d.key === todayKey && <span className="chip !h-5 bg-primary text-white">Today</span>}
-                  <span className="text-[11px] text-ink-3 ml-auto">{(byDay.get(d.key) || []).filter(o => !OFF.has(o.status)).length} classes</span>
+                  <span className="text-[11px] text-ink-3 ml-auto">{(() => { const n = (byDay.get(d.key) || []).filter(o => !OFF.has(o.status)).length; return `${n} ${n === 1 ? 'class' : 'classes'}`; })()}</span>
                 </div>
               </div>
             ))}

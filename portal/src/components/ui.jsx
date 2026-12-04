@@ -16,6 +16,16 @@ export const stagger = {
   item: { hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: spring.gentle } }
 };
 
+/** Close a drawer or sheet with the Escape key */
+export function useEscape(open, onClose) {
+  useEffect(() => {
+    if (!open) return;
+    const h = e => { if (e.key === 'Escape') onClose?.(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [open, onClose]);
+}
+
 export function LiveDot({ className, color = 'bg-live' }) {
   return (
     <span className={clsx('relative inline-flex h-2.5 w-2.5', className)}>

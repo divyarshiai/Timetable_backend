@@ -148,6 +148,15 @@ function validate(entries, scheme) {
   const byRoomTime = new Map();
   const known = new Set(dir.sections || []);
 
+  // The room this class has in the live timetable, else the section's usual room
+  const liveRoomFor = e => {
+    const rows = (dir.rows || []).filter(r => r.section === e.section && r.room);
+    const same = rows.find(r => r.day === e.day && r.courseCode === e.courseCode && e.start && r.time && r.time.start && r.time.start.hour === e.start.hour && r.time.start.minute === e.start.minute);
+    if (same) return same.room;
+    const count = new Map();
+    for (const r of rows) if (!N.isSharedRoom(r.room)) count.set(r.room, (count.get(r.room) || 0) + 1);
+    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([r]) => r)[0] || '';
+  };
   for (const e of entries) {
     if (e.dropped) continue;
     if (!e.day || e.day > 5) { add(e, 'error', 'bad_day', `Day "${e.rawDay || e.day || ''}" is not a weekday`, { label: 'Remove this row', action: 'drop' }); continue; }
@@ -161,7 +170,12 @@ function validate(entries, scheme) {
     if (code !== e.courseCode) add(e, 'warning', 'course_alias', `Course "${e.courseCode}" will be saved as "${code}"`, { label: `Rename to ${code}`, action: 'set', field: 'courseCode', value: code });
 
     const room = N.normalizeRoom(e.room);
-    if (e.room && room.problem === 'course_in_room') add(e, 'warning', 'room_is_course', `Room "${e.room}" looks like a course name`, { label: 'Clear room (show TBA)', action: 'set', field: 'room', value: '' });
+    if (e.room && room.problem === 'course_in_room') {
+      const prev = liveRoomFor(e);
+      add(e, 'warning', 'room_is_course', `Room "${e.room}" looks like a course name`, prev
+        ? { label: `Use ${prev} (current room)`, action: 'set', field: 'room', value: prev }
+        : { label: 'Clear room (show TBA)', action: 'set', field: 'room', value: '' });
+    }
     else if (e.room && room.room && room.room !== e.room.toUpperCase()) add(e, 'warning', 'room_format', `Room "${e.room}" will be saved as "${room.room}"`, { label: `Use ${room.room}`, action: 'set', field: 'room', value: room.room });
     else if (!e.room) add(e, 'warning', 'no_room', 'No room given (students will see TBA)');
 

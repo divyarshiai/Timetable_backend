@@ -64,6 +64,13 @@ function interval(r) { return [r.day, minutes(r.time.start), minutes(r.time.end 
 function clashes(list, iv) { return list.some(x => x[0] === iv[0] && x[1] < iv[2] && iv[1] < x[2]); }
 
 const usedEmails = new Set();
+/** Unique faculty names: the surname shifts every time the first-name list wraps around */
+function facultyName(idx) {
+  const first = FACULTY_FIRST[idx % FACULTY_FIRST.length];
+  const last = LAST[(idx * 7 + 3 + Math.floor(idx / FACULTY_FIRST.length)) % LAST.length];
+  return { first, last };
+}
+
 function emailFor(first, last, suffix) {
   let base = `${first}.${last}`.toLowerCase().replace(/[^a-z.]/g, '');
   let e = `${base}${suffix || ''}@${DOMAIN}`;
@@ -112,6 +119,34 @@ function emailFor(first, last, suffix) {
   await User.deleteMany({ username: { $in: ['demo.admin', 'timetable.office'] } });
   console.log(`Removed previous demo people: ${oldIds.length}`);
 
+  // ---- Demo only: give classes with no room in the source sheet their section's usual room ----
+  {
+    const all = await db.collection('timetables').find({}).toArray();
+    const hasRoom = r => r.room && String(r.room).trim() && !/^TBA$/i.test(r.room);
+    const mins = t => t.hour * 60 + t.minute;
+    const busy = new Map(); // day|room -> [[start, end]]
+    const take = (r, room) => { const k = `${r.day}|${room}`; if (!busy.has(k)) busy.set(k, []); busy.get(k).push([mins(r.time.start), mins(r.time.end)]); };
+    const free = (r, room) => !(busy.get(`${r.day}|${room}`) || []).some(([s, e]) => s < mins(r.time.end) && mins(r.time.start) < e);
+    const usual = new Map(); // section -> rooms by how often the section uses them
+    for (const r of all.filter(hasRoom)) {
+      take(r, r.room);
+      if (/LAB|WORKSHOP|CAMPUS/i.test(r.room) || /LAB|WORKSHOP/i.test(r.courseCode)) continue;
+      if (!usual.has(r.section)) usual.set(r.section, new Map());
+      const m = usual.get(r.section); m.set(r.room, (m.get(r.room) || 0) + 1);
+    }
+    const pool = [...new Set(all.filter(hasRoom).map(r => r.room).filter(x => !/LAB|WORKSHOP|CAMPUS/i.test(x)))];
+    let filled = 0;
+    for (const r of all.filter(x => !hasRoom(x) && x.time && x.time.start)) {
+      const mine = [...(usual.get(r.section) || new Map()).entries()].sort((a, b) => b[1] - a[1]).map(([room]) => room);
+      const room = [...mine, ...pool].find(x => free(r, x));
+      if (!room) continue;
+      take(r, room);
+      await db.collection('timetables').updateOne({ _id: r._id }, { $set: { room } });
+      filled++;
+    }
+    if (filled) console.log(`Rooms filled for ${filled} classes that had none`);
+  }
+
   const rows = await Timetable.find({ day: { $gte: 1, $lte: 5 } }).lean();
   const coreRows = rows.filter(r => N.isCoreSection(r.section));
   const electiveRows = rows.filter(r => !N.isCoreSection(r.section));
@@ -152,8 +187,7 @@ function emailFor(first, last, suffix) {
       const ivs = secMap.get(sec).map(interval);
       let t = pool.find(x => x.scheme === sec[0] && x.sections.length < 4 && !ivs.some(iv => clashes(x.intervals, iv)));
       if (!t) {
-        const first = FACULTY_FIRST[facultyIdx % FACULTY_FIRST.length];
-        const last = LAST[(facultyIdx * 7 + 3) % LAST.length];
+        const { first, last } = facultyName(facultyIdx);
         facultyIdx++;
         t = { first, last, title: rand() < 0.75 ? 'Dr.' : 'Prof.', course, scheme: sec[0], sections: [], intervals: [], department: DEPARTMENT[course] || 'Engineering' };
         pool.push(t);
@@ -179,8 +213,7 @@ function emailFor(first, last, suffix) {
     const ivs = secRows.map(interval);
     let t = pool.find(x => x.sections.length < 4 && !ivs.some(iv => clashes(x.intervals, iv)));
     if (!t) {
-      const first = FACULTY_FIRST[facultyIdx % FACULTY_FIRST.length];
-      const last = LAST[(facultyIdx * 7 + 3) % LAST.length];
+      const { first, last } = facultyName(facultyIdx);
       facultyIdx++;
       t = { first, last, title: rand() < 0.75 ? 'Dr.' : 'Prof.', course: sec, scheme: secRows[0].schema, sections: [], intervals: [], department: 'Electives', perSection: true };
       pool.push(t);
@@ -312,7 +345,7 @@ function emailFor(first, last, suffix) {
   const pastOccs = allOccs.filter(o => new Date(o.endsAt).getTime() < nowMs).sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt));
   // Upcoming changes start at least 2 h from now, so the live demo class stays untouched
   const futureOccs = allOccs.filter(o => new Date(o.startsAt).getTime() > nowMs + 2 * 3600000).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
-  const roomPool = (dir.rooms || []).filter(r => /^[A-Z0-9-]{3,}$/.test(r));
+  const roomPool = (dir.rooms || []).filter(r => /^[A-Z0-9-]{3,}$/.test(r) && !/LAB|WL|WORKSHOP|CAMPUS/i.test(r)); // classrooms only
   const otherRoom = cur => { for (let i = 0; i < 20; i++) { const r = pick(roomPool); if (r && r !== cur) return r; } return 'B-305'; };
   const used = new Set();
 
@@ -454,6 +487,19 @@ function emailFor(first, last, suffix) {
     const ids = [...resolved.students, ...resolved.teachers].filter(id => dir.person(id) && dir.person(id).isPersona);
     await alerts.dispatch({ recipients: ids, type: 'broadcast', severity: a.severity, dedupeKey: `broadcast:${ann._id}`, seedTag: TAG, silent: true, createdAt: created, readAt: a.unread ? null : created, render: () => ({ title: a.title, body: a.body }), data: { announcementId: String(ann._id) } });
   }
+  // A few alerts for the timetable office, so its bell and alert centre aren't empty
+  const officeNote = (h, type, severity, title, body, unread = false) => {
+    const at = hoursAgo(h);
+    return { recipient: admin._id, recipientModel: 'User', recipientRole: 'admin', type, severity, title, body, data: {}, dedupeKey: `office:${title}`, readAt: unread ? null : at, ackAt: null, seedTag: TAG, createdAt: at, updatedAt: at };
+  };
+  await Notification().collection.insertMany([
+    officeNote(0.5, 'system', 'warning', '2 class groups have no teacher', 'SY · A29 and WORKSHOP · A30 have no faculty assigned. Students still get reminders; assign a teacher so faculty alerts work too.', true),
+    officeNote(1, 'room_changed', 'info', 'PL(T) lab · B16 moved to another room', 'Dr. Tapas Biswal moved today\'s 11:20 AM lab. 60 students were alerted.', true),
+    officeNote(2, 'broadcast', 'info', 'Your notice reached 3,869 people', '"Wi-Fi maintenance in Campus 3 this Saturday" was delivered to every student and faculty member.'),
+    officeNote(9, 'cancelled', 'warning', 'SCLS · B16 cancelled on Friday', 'Dr. Ananya Jena cancelled Friday\'s 8:00 AM class (approved leave). 60 students were alerted.'),
+    officeNote(26, 'broadcast', 'info', 'Exam notice delivered', '"Mid-semester exams from 14 December" reached 3,869 people. 82% have seen it.'),
+    officeNote(72, 'timetable_updated', 'info', 'Spring 2026 timetable is live', 'Scheme A and Scheme B are published for 142 sections. No room or section clashes found.')
+  ]);
   console.log(`History: ${used.size} class changes, ${ANNS.length} announcements`);
 
   await AppState().updateOne({ key: 'seed' }, { $set: { value: { at: new Date(), students: insertedStudents.length, teachers: insertedTeachers.length } } }, { upsert: true });

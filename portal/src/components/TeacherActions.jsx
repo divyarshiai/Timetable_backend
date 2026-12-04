@@ -9,7 +9,7 @@ import { get, post, del } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { fmtTime, fmtDay, atIST } from '../lib/time';
 import { OFF } from '../lib/status';
-import { CourseBadge, spring, AnimatedNumber } from './ui';
+import { CourseBadge, spring, AnimatedNumber, useEscape } from './ui';
 
 export const ACTIONS = {
   late: { label: 'Running late', short: 'Late', icon: Timer, tone: 'text-late', bg: 'bg-late', soft: 'bg-late/10' },
@@ -99,6 +99,7 @@ const REASONS = {
 };
 
 export function ActionSheet({ occ, action, onClose }) {
+  useEscape(!!(occ && action), onClose);
   return (
     <AnimatePresence>
       {occ && action && (
@@ -313,6 +314,7 @@ function SlotPicker({ slots, value, onChange }) {
 /* ------------------------------------------------------------------ */
 
 export function ExtraClassSheet({ open, onClose }) {
+  useEscape(open, onClose);
   const qc = useQueryClient();
   const undo = useUndo();
   const me = useQuery({ queryKey: ['me'], queryFn: () => get('/me'), enabled: open });
