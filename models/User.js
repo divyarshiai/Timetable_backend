@@ -12,6 +12,10 @@ const userSchema = new mongoose.Schema({
     trim: true,
     lowercase: true
   },
+  name: {
+    type: String,
+    trim: true
+  },
   email: {
     type: String,
     required: true,

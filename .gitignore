@@ -6,3 +6,7 @@ node_modules/
 *.xls
 uploads/
 *.tmp
+new-accounts-*.csv
+.demo-credentials*
+demo-assets/
+portal/dist/

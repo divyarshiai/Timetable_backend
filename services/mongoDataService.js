@@ -1,6 +1,15 @@
 const { getTimetableModel } = require('../models/Timetable');
 const { getStudentModel } = require('../models/Student');
 const { getEnrollmentModel } = require('../models/Enrollment');
+const crypto = require('crypto');
+
+/**
+ * Random temporary password for a new account (no shared default passwords).
+ * The admin hands it to the user, who should change it after first login.
+ */
+function generateTemporaryPassword() {
+  return crypto.randomBytes(9).toString('base64url'); // 12 characters
+}
 
 /**
  * Save timetable entries to database
@@ -198,7 +207,8 @@ async function saveEnrollments(enrollmentsData) {
     const results = {
       saved: 0,
       errors: 0,
-      errorsList: []
+      errorsList: [],
+      newAccounts: [] // { email, name, role, temporaryPassword } for accounts given a password here
     };
 
     for (const enrollment of enrollmentsData) {
@@ -208,28 +218,28 @@ async function saveEnrollments(enrollmentsData) {
 
         if (!student) {
           const role = enrollment.role || 'student';
-          const defaultPassword = role === 'teacher' ? 'teacher123' : 'student123';
+          const temporaryPassword = generateTemporaryPassword();
 
           student = await Student.create({
             name: enrollment.name,
             email: enrollment.email.toLowerCase(),
             studentId: enrollment.studentId || null,
             role,
-            // Default password based on role; can be changed later by user
-            password: defaultPassword
+            password: temporaryPassword
           });
+          results.newAccounts.push({ email: student.email, name: student.name, role, temporaryPassword });
         } else if (enrollment.role && student.role !== enrollment.role) {
           // Optionally update role if provided
           student.role = enrollment.role;
           await student.save();
         }
 
-        // If student exists but has no password yet, assign default based on role
+        // If student exists but has no password yet, give them a temporary one
         if (!student.password) {
-          const role = student.role || enrollment.role || 'student';
-          const defaultPassword = role === 'teacher' ? 'teacher123' : 'student123';
-          student.password = defaultPassword;
+          const temporaryPassword = generateTemporaryPassword();
+          student.password = temporaryPassword;
           await student.save();
+          results.newAccounts.push({ email: student.email, name: student.name, role: student.role, temporaryPassword });
         }
 
         const courseCode = enrollment.courseCode.toUpperCase().trim();

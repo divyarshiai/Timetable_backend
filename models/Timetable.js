@@ -60,6 +60,17 @@ const timetableSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  // Fields written by the KIIT grid importer (declared so model writes keep them)
+  isElective: { type: Boolean, default: false },
+  electiveGroup: { type: String, default: null },
+  slotLabel: { type: String, default: null },
+  sourceSheet: { type: String, default: null },
+  sourceCell: { type: String, default: null },
+  sourceType: { type: String, default: null },
+  // Annotation stripped from the course name, e.g. "[11.20]" (kept for display)
+  note: { type: String, default: null },
+  // Natural key "<scheme>|<section>|<day>|<HH:MM>|<COURSE>", stable across re-publishes
+  slotKey: { type: String, index: true },
   semester: {
     type: String,
     trim: true,

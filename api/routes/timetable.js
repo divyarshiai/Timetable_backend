@@ -201,6 +201,11 @@ router.post('/upload', authenticateToken, requireAdmin, upload.single('file'), a
       message: 'Error uploading timetable',
       error: error.message
     });
+  } finally {
+    // Don't keep uploaded files (they contain student data) on disk
+    if (req.file && req.file.path) {
+      fs.promises.unlink(req.file.path).catch(() => {});
+    }
   }
 });
 

@@ -1,6 +1,7 @@
 require('dotenv').config();
 const { connectDatabase, disconnectDatabase } = require('../config/database');
 const { getUserModel } = require('../models/User');
+const crypto = require('crypto');
 
 /**
  * Create default admin account
@@ -40,11 +41,17 @@ async function createDefaultAdmin() {
       process.exit(0);
     }
 
+    // Password: ADMIN_PASSWORD from .env, or a random one shown once below
+    const password = process.env.ADMIN_PASSWORD || crypto.randomBytes(12).toString('base64url');
+    if (password.length < 8) {
+      throw new Error('ADMIN_PASSWORD must be at least 8 characters');
+    }
+
     // Create new admin
     const admin = await User.create({
       username: 'admin',
       email: 'admin@college.edu',
-      password: 'admin123',
+      password,
       role: 'admin',
       isActive: true
     });
@@ -57,7 +64,9 @@ async function createDefaultAdmin() {
     console.log('');
     console.log('   Username: admin');
     console.log('   Email: admin@college.edu');
-    console.log('   Password: admin123');
+    console.log(process.env.ADMIN_PASSWORD
+      ? '   Password: (the ADMIN_PASSWORD from .env)'
+      : `   Password: ${password}   <- shown only once, save it now`);
     console.log('   Role: admin');
     console.log('');
     console.log('='.repeat(60));
@@ -66,7 +75,7 @@ async function createDefaultAdmin() {
     console.log('');
     console.log('Login via:');
     console.log('   POST /api/auth/login');
-    console.log('   Body: { "username": "admin", "password": "admin123" }');
+    console.log('   Body: { "username": "admin", "password": "<your password>" }');
     console.log('');
 
     await disconnectDatabase();

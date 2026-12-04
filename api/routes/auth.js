@@ -3,7 +3,7 @@ const router = express.Router();
 const { getUserModel } = require('../../models/User');
 const { getStudentModel } = require('../../models/Student');
 const { generateToken } = require('../../utils/jwt');
-const { authenticateToken } = require('../../middleware/auth');
+const { authenticateToken, optionalAuth } = require('../../middleware/auth');
 
 /**
  * Admin Login
@@ -131,12 +131,23 @@ router.post('/student-login', async (req, res) => {
 });
 
 /**
- * Register Admin (first time setup)
+ * Register Admin
  * POST /api/auth/register
+ * Open only while no admin exists (first-time setup). After that an existing
+ * admin must be logged in to create another one.
  */
-router.post('/register', async (req, res) => {
+router.post('/register', optionalAuth, async (req, res) => {
   try {
     const { username, email, password } = req.body;
+
+    const User = getUserModel();
+    const adminCount = await User.countDocuments({ role: 'admin' });
+    if (adminCount > 0 && !(req.user && req.user.role === 'admin')) {
+      return res.status(403).json({
+        success: false,
+        message: 'An admin already exists. Log in as an admin to register another admin.'
+      });
+    }
 
     if (!username || !email || !password) {
       return res.status(400).json({
@@ -152,9 +163,7 @@ router.post('/register', async (req, res) => {
       });
     }
 
-    const User = getUserModel();
-    
-    // Check if admin already exists
+    // Check if this username/email is already taken
     const existingUser = await User.findOne({
       $or: [
         { username: username.toLowerCase() },

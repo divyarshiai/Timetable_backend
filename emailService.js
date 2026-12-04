@@ -48,11 +48,41 @@ async function ensureInitialized() {
  * @param {Object} classInfo - Class information
  * @param {String} recipientType - 'student' or 'teacher' (optional, defaults to 'student')
  */
+/**
+ * Escape text before putting it into the HTML email body
+ */
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 async function sendClassReminder(student, classInfo, recipientType = 'student', timeUntil = null) {
   await ensureInitialized();
 
-  const { name, email } = student;
-  const { courseCode, courseName, time, room, day, instructor, section, schema } = classInfo;
+  const { email } = student;
+  const { time, day } = classInfo;
+  // Raw values for the subject and plain-text body
+  const raw = {
+    name: student.name,
+    courseCode: classInfo.courseCode,
+    courseName: classInfo.courseName,
+    room: classInfo.room,
+    instructor: classInfo.instructor,
+    section: classInfo.section,
+    schema: classInfo.schema
+  };
+  // Values below come from uploaded spreadsheets, so escape them for the HTML body
+  const name = escapeHtml(student.name);
+  const courseCode = escapeHtml(classInfo.courseCode);
+  const courseName = escapeHtml(classInfo.courseName);
+  const room = escapeHtml(classInfo.room);
+  const instructor = escapeHtml(classInfo.instructor);
+  const section = escapeHtml(classInfo.section);
+  const schema = escapeHtml(classInfo.schema);
   const isTeacher = recipientType === 'teacher';
 
   const dayNames = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -64,8 +94,8 @@ async function sendClassReminder(student, classInfo, recipientType = 'student', 
 
   const whenStr = timeUntil ? `in ${timeUntil}` : `on ${dayName} at ${timeStr}`;
   const subject = isTeacher 
-    ? `Teaching Reminder: ${courseCode || courseName} - Section ${section || 'N/A'} - Starting ${whenStr}`
-    : `Class Reminder: ${courseCode || courseName} - Starting ${whenStr}`;
+    ? `Teaching Reminder: ${raw.courseCode || raw.courseName} - Section ${raw.section || 'N/A'} - Starting ${whenStr}`
+    : `Class Reminder: ${raw.courseCode || raw.courseName} - Starting ${whenStr}`;
   
   const html = `
     <!DOCTYPE html>
@@ -115,18 +145,18 @@ async function sendClassReminder(student, classInfo, recipientType = 'student', 
   const text = `
 ${isTeacher ? 'Teaching Reminder' : 'Class Reminder'}
 
-Hello ${name},
+Hello ${raw.name},
 
 This is a reminder that you ${isTeacher ? 'are teaching' : 'have'} a class starting ${whenStr}.
 
 Class Details:
-- Course: ${courseCode} - ${courseName || 'N/A'}
-${section ? `- Section: ${section}\n` : ''}
-${schema ? `- Schema: ${schema}\n` : ''}
+- Course: ${raw.courseCode} - ${raw.courseName || 'N/A'}
+${raw.section ? `- Section: ${raw.section}\n` : ''}
+${raw.schema ? `- Schema: ${raw.schema}\n` : ''}
 - Day: ${dayName}
 - Time: ${timeStr}
-${room ? `- Room: ${room}\n` : ''}
-${instructor && !isTeacher ? `- Instructor: ${instructor}\n` : ''}
+${raw.room ? `- Room: ${raw.room}\n` : ''}
+${raw.instructor && !isTeacher ? `- Instructor: ${raw.instructor}\n` : ''}
 
 ${isTeacher ? 'Please make sure you are ready to teach!' : 'Please make sure to arrive on time!'}
 

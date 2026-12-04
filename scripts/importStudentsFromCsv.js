@@ -118,6 +118,16 @@ async function importStudentsFromCsv() {
       console.log('Some entries failed to save. Details:');
       console.log(JSON.stringify(results.errorsList, null, 2));
     }
+    if (results.newAccounts.length > 0) {
+      // Write temporary passwords to a file (gitignored) instead of the console
+      const outPath = path.resolve(`new-accounts-${Date.now()}.csv`);
+      const rows = ['email,name,role,temporaryPassword']
+        .concat(results.newAccounts.map(a => [a.email, `"${(a.name || '').replace(/"/g, '""')}"`, a.role, a.temporaryPassword].join(',')));
+      fs.writeFileSync(outPath, rows.join('\n') + '\n', { mode: 0o600 });
+      console.log(`New accounts       : ${results.newAccounts.length}`);
+      console.log(`Temporary passwords written to: ${outPath}`);
+      console.log('Hand them out, then delete that file.');
+    }
     console.log('='.repeat(60));
     console.log('');
   } catch (error) {

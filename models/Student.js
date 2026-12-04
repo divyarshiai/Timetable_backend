@@ -41,6 +41,13 @@ const studentSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  // Portal fields
+  scheme: { type: String, enum: ['A', 'B', null], default: null },
+  homeSection: { type: String, default: null, index: true },
+  department: { type: String, default: null },
+  designation: { type: String, default: null },
+  isPersona: { type: Boolean, default: false },
+  seedTag: { type: String, default: null, index: true },
   isActive: {
     type: Boolean,
     default: true
