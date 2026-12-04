@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { authenticateToken, requireAdmin, optionalAuth } = require('../../middleware/auth');
+const { authenticateToken, requireAdmin } = require('../../middleware/auth');
 const { loadSchedulerData, triggerCheck, getSchedulerState } = require('../../notificationScheduler');
 const { sendBulkNotifications } = require('../../emailService');
 const { initializeEmailService } = require('../../emailService');
@@ -8,13 +8,13 @@ const { initializeEmailService } = require('../../emailService');
 /**
  * Trigger notification check manually
  * POST /api/notifications/check
- * Requires: Admin authentication (optional - can be made public if needed)
+ * Requires: Admin authentication
  * 
  * This endpoint checks for classes starting in the next 24 hours
  * and sends notifications to enrolled students. Each notification
  * is only sent once per class per day.
  */
-router.post('/check', optionalAuth, async (req, res) => {
+router.post('/check', authenticateToken, requireAdmin, async (req, res) => {
   try {
     // Ensure email service is initialized
     try {
@@ -69,9 +69,9 @@ router.post('/check', optionalAuth, async (req, res) => {
 /**
  * Get notification system status
  * GET /api/notifications/status
- * Requires: Optional authentication
+ * Requires: Admin authentication
  */
-router.get('/status', optionalAuth, async (req, res) => {
+router.get('/status', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const state = getSchedulerState();
     
@@ -98,9 +98,9 @@ router.get('/status', optionalAuth, async (req, res) => {
  * Test email service
  * POST /api/notifications/test-email
  * Body: { email: "test@example.com" }
- * Requires: Optional authentication
+ * Requires: Admin authentication
  */
-router.post('/test-email', optionalAuth, async (req, res) => {
+router.post('/test-email', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { email } = req.body;
 

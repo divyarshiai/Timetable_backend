@@ -17,13 +17,32 @@ const teachersRoutes = require('./routes/teachers');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Allowed browser origins: CORS_ORIGINS in .env (comma-separated, e.g.
+// "https://timetable.example.com,http://localhost:5173"). If it is not set,
+// only localhost origins are allowed, and only outside production.
+const allowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map(o => o.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
+function isLocalhostOrigin(origin) {
+  try {
+    const { hostname } = new URL(origin);
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+  } catch (e) {
+    return false;
+  }
+}
+
 const corsOptions = {
   origin: function (origin, callback) {
+    // Requests without an Origin header (curl, server-to-server) are not CORS requests
     if (!origin) return callback(null, true);
-    if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
+    if (allowedOrigins.includes(origin)) return callback(null, true);
+    if (allowedOrigins.length === 0 && process.env.NODE_ENV !== 'production' && isLocalhostOrigin(origin)) {
       return callback(null, true);
     }
-    callback(null, true);
+    callback(null, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -105,6 +124,8 @@ app.use((req, res) => {
 
 async function startServer() {
   try {
+    // Refuse to start without a strong JWT secret
+    require('../utils/jwt').getJwtSecret();
     await connectDatabase();
     app.listen(PORT, () => {
       console.log('='.repeat(60));
@@ -114,14 +135,14 @@ async function startServer() {
       console.log(`Health check: http://localhost:${PORT}/health`);
       console.log('');
       console.log('Available endpoints:');
-      console.log('  POST   /api/auth/register     - Register admin');
+      console.log('  POST   /api/auth/register     - Register admin (first admin, or by an admin)');
       console.log('  POST   /api/auth/login        - Admin login');
       console.log('  POST   /api/timetable/upload  - Upload timetable (Excel)');
       console.log('  POST   /api/timetable         - Add timetable entry');
       console.log('  GET    /api/timetable         - Get timetable entries');
       console.log('  GET    /api/timetable/day/:day - Get timetable by day');
       console.log('  POST   /api/students/upload   - Upload students (Excel)');
-      console.log('  GET    /api/students/timetable?email=... - Get student timetable');
+      console.log('  GET    /api/students/timetable - Get own timetable (admin: ?email=...)');
       console.log('  GET    /api/students          - Get all students (admin)');
       console.log('  GET    /api/students/course/:courseCode - Get course enrollments');
       console.log('  POST   /api/teachers/upload-assignments - Upload teacher assignments (CSV)');

@@ -7,6 +7,11 @@ const csv = require('csv-parser');
 const fs = require('fs');
 const path = require('path');
 
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run: this script creates accounts with a shared password and is for local development only.');
+  process.exit(1);
+}
+
 const DEFAULT_PASSWORD = 'password123'; // Default password for all users
 
 /**

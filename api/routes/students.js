@@ -3,7 +3,7 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const { authenticateToken, requireAdmin, optionalAuth } = require('../../middleware/auth');
+const { authenticateToken, requireAdmin } = require('../../middleware/auth');
 const { 
   saveEnrollments, 
   getStudentTimetable,
@@ -79,7 +79,9 @@ router.post('/upload', authenticateToken, requireAdmin, upload.single('file'), a
         totalEntries: enrollmentsData.length,
         saved: results.saved,
         errors: results.errors,
-        errorsList: results.errorsList
+        errorsList: results.errorsList,
+        // Shown once: hand these to the users and ask them to change their password
+        newAccounts: results.newAccounts
       }
     });
   } catch (error) {
@@ -88,31 +90,59 @@ router.post('/upload', authenticateToken, requireAdmin, upload.single('file'), a
       message: 'Error uploading students',
       error: error.message
     });
+  } finally {
+    // Don't keep uploaded files (they contain student data) on disk
+    if (req.file && req.file.path) {
+      fs.promises.unlink(req.file.path).catch(() => {});
+    }
   }
 });
 
 /**
- * Get student's timetable (classes for enrolled courses)
- * GET /api/students/timetable
- * Requires: Authentication (student or teacher)
- * OR
- * GET /api/students/timetable?email=student@example.com (public, for testing)
+ * Work out whose timetable to return.
+ * Students and teachers only ever get their own. Admins may ask for anyone's
+ * with ?email=. Returns null (and sends the error) if the request is not allowed.
  */
-router.get('/timetable', optionalAuth, async (req, res) => {
-  try {
-    let email = req.query.email;
-
-    // If authenticated, use logged-in user's email
-    if (req.user && req.user.email) {
-      email = req.user.email;
-    }
-
-    if (!email) {
-      return res.status(400).json({
+function resolveTimetableEmail(req, res, expectedRole) {
+  if (req.user.role === 'admin') {
+    if (!req.query.email) {
+      res.status(400).json({
         success: false,
-        message: 'Email parameter is required or you must be logged in. Use ?email=student@example.com or login first'
+        message: 'Admins must pass ?email=<address> to view someone else\'s timetable'
       });
+      return null;
     }
+    return String(req.query.email);
+  }
+
+  if (req.user.role !== expectedRole) {
+    res.status(403).json({
+      success: false,
+      message: `Only a ${expectedRole} or an admin can use this endpoint`
+    });
+    return null;
+  }
+
+  if (req.query.email && String(req.query.email).toLowerCase() !== String(req.user.email).toLowerCase()) {
+    res.status(403).json({
+      success: false,
+      message: 'You can only view your own timetable'
+    });
+    return null;
+  }
+
+  return req.user.email;
+}
+
+/**
+ * Get a student's timetable (classes for enrolled courses)
+ * GET /api/students/timetable
+ * Requires: Authentication. Students get their own; admins pass ?email=...
+ */
+router.get('/timetable', authenticateToken, async (req, res) => {
+  try {
+    const email = resolveTimetableEmail(req, res, 'student');
+    if (!email) return;
 
     const timetable = await getStudentTimetable(email);
 
@@ -130,27 +160,14 @@ router.get('/timetable', optionalAuth, async (req, res) => {
 });
 
 /**
- * Get teacher's timetable (classes they teach)
- * GET /api/teachers/timetable
- * Requires: Authentication (teacher)
- * OR
- * GET /api/teachers/timetable?email=teacher@example.com (public, for testing)
+ * Get a teacher's timetable (classes they teach)
+ * GET /api/students/teachers/timetable
+ * Requires: Authentication. Teachers get their own; admins pass ?email=...
  */
-router.get('/teachers/timetable', optionalAuth, async (req, res) => {
+router.get('/teachers/timetable', authenticateToken, async (req, res) => {
   try {
-    let email = req.query.email;
-
-    // If authenticated, use logged-in user's email
-    if (req.user && req.user.email) {
-      email = req.user.email;
-    }
-
-    if (!email) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email parameter is required or you must be logged in. Use ?email=teacher@example.com or login first'
-      });
-    }
+    const email = resolveTimetableEmail(req, res, 'teacher');
+    if (!email) return;
 
     const timetable = await getTeacherTimetable(email);
 

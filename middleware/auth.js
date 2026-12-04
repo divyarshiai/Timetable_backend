@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { getUserModel } = require('../models/User');
 const { getStudentModel } = require('../models/Student');
+const { getJwtSecret } = require('../utils/jwt');
 
 /**
  * Verify JWT token and authenticate user (admin, student, or teacher)
@@ -17,7 +18,7 @@ async function authenticateToken(req, res, next) {
       });
     }
 
-    const jwtSecret = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+    const jwtSecret = getJwtSecret();
     
     try {
       const decoded = jwt.verify(token, jwtSecret);
@@ -117,7 +118,7 @@ async function optionalAuth(req, res, next) {
     const token = authHeader && authHeader.split(' ')[1];
 
     if (token) {
-      const jwtSecret = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+      const jwtSecret = getJwtSecret();
       try {
         const decoded = jwt.verify(token, jwtSecret);
         
