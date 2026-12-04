@@ -8,17 +8,36 @@ import Week from './pages/Week';
 import Alerts from './pages/Alerts';
 import { Skeleton } from './components/ui';
 
-const TeacherToday = lazy(() => import('./pages/teacher/TeacherToday'));
-const TeacherWeek = lazy(() => import('./pages/teacher/TeacherWeek'));
-const MyChanges = lazy(() => import('./pages/teacher/MyChanges'));
-const Command = lazy(() => import('./pages/admin/Command'));
-const Upload = lazy(() => import('./pages/admin/Upload'));
-const Broadcast = lazy(() => import('./pages/admin/Broadcast'));
-const Explorer = lazy(() => import('./pages/admin/Explorer'));
-const ChangesLog = lazy(() => import('./pages/admin/ChangesLog'));
-const DemoControl = lazy(() => import('./pages/admin/DemoControl'));
-const Notices = lazy(() => import('./pages/Notices'));
-const Profile = lazy(() => import('./pages/Profile'));
+// Pages load on demand; once the first page is up, the rest are fetched in the background
+const pages = {
+  TeacherToday: () => import('./pages/teacher/TeacherToday'),
+  TeacherWeek: () => import('./pages/teacher/TeacherWeek'),
+  MyChanges: () => import('./pages/teacher/MyChanges'),
+  Command: () => import('./pages/admin/Command'),
+  Upload: () => import('./pages/admin/Upload'),
+  Broadcast: () => import('./pages/admin/Broadcast'),
+  Explorer: () => import('./pages/admin/Explorer'),
+  ChangesLog: () => import('./pages/admin/ChangesLog'),
+  DemoControl: () => import('./pages/admin/DemoControl'),
+  Notices: () => import('./pages/Notices'),
+  Profile: () => import('./pages/Profile'),
+};
+const TeacherToday = lazy(pages.TeacherToday);
+const TeacherWeek = lazy(pages.TeacherWeek);
+const MyChanges = lazy(pages.MyChanges);
+const Command = lazy(pages.Command);
+const Upload = lazy(pages.Upload);
+const Broadcast = lazy(pages.Broadcast);
+const Explorer = lazy(pages.Explorer);
+const ChangesLog = lazy(pages.ChangesLog);
+const DemoControl = lazy(pages.DemoControl);
+const Notices = lazy(pages.Notices);
+const Profile = lazy(pages.Profile);
+if (typeof window !== 'undefined') {
+  const preload = () => Object.values(pages).forEach(load => load().catch(() => {}));
+  const idle = fn => ('requestIdleCallback' in window ? window.requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 0));
+  window.addEventListener('load', () => setTimeout(() => idle(preload), 1500), { once: true });
+}
 
 const HOME = { admin: '/command', teacher: '/today', student: '/today' };
 

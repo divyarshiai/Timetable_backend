@@ -36,7 +36,6 @@ const NAV = {
     { to: '/notices', label: 'Notices', icon: Newspaper },
     { to: '/explorer', label: 'Explorer', icon: Table2 },
     { to: '/changes', label: 'Changes', icon: History },
-    { to: '/demo', label: 'Demo clock', icon: Clock3 },
     { to: '/profile', label: 'Profile', icon: UserRound }
   ]
 };
@@ -105,11 +104,10 @@ export default function Shell() {
           )}
         </AnimatePresence>
         <main className="flex-1 w-full max-w-[1400px] mx-auto px-3 sm:px-6 py-5 sm:py-7">
-          <AnimatePresence mode="wait">
-            <motion.div key={loc.pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
-              <Outlet />
-            </motion.div>
-          </AnimatePresence>
+          {/* Fade in only: an exit animation can stall while a lazy page is still loading */}
+          <motion.div key={loc.pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
+            <Outlet />
+          </motion.div>
         </main>
       </div>
     </div>
@@ -184,8 +182,8 @@ function TopBar({ onMenu }) {
       </div>
       <div className="flex-1" />
       {user?.role === 'admin' && <GlobalSearch />}
-      <div className={clsx('hidden sm:flex items-center gap-2 h-9 px-3 rounded-xl border text-xs font-semibold tabular-nums', clock.mode === 'virtual' ? 'border-violet/40 bg-violet/10 text-violet' : 'border-line bg-surface text-ink-2')}
-        title={clock.mode === 'virtual' ? 'Demo clock' : 'Live time'}>
+      {/* Shown as a plain clock; presenters move demo time from /demo, which is not in the menu */}
+      <div className="hidden sm:flex items-center gap-2 h-9 px-3 rounded-xl border border-line bg-surface text-ink-2 text-xs font-semibold tabular-nums" title="Current time">
         <Clock3 className="h-3.5 w-3.5" />
         <span>{fmtDay(now)} · {fmtTime(now)}</span>
         {clock.mode === 'virtual' && clock.speed > 1 && <span className="chip !h-4 bg-violet text-white">{clock.speed}×</span>}

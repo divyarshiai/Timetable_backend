@@ -29,7 +29,7 @@ The sign-in page shows one-click profiles. These appear only in demo mode, on th
 
 | Profile | Role | What to show |
 |---|---|---|
-| Timetable Office | Admin | Command centre, upload a timetable, broadcast, explorer, demo clock |
+| Timetable Office | Admin | Command centre, upload a timetable, broadcast, explorer (demo clock at `/demo`) |
 | Dr. Rakesh Panda | Teacher (T&NM: B1, B8, B16, B25) | Mark a class late, change its room, reschedule or cancel it |
 | Dr. Subhashree Mohanty | Teacher (EVS) | A second teacher's view |
 | Aarav Mohapatra | Student, B16, Scheme B | Today's countdown, live alerts, week grid |
@@ -47,7 +47,7 @@ All demo people are made up and use `@demo.kiit.local` addresses. No real emails
 4. **Admin, Command centre.** Shows live classes, rooms in use, today's changes, alerts delivered and the activity feed, all updating as you act.
 5. **Upload timetable.** On the demo-file card, click **Use it**. The wizard flags 4 errors and some warnings. Click **Fix all**, review the diff (which classes moved, how many people are affected), then **Publish**. Only the affected students and teachers get a "Your timetable changed" alert.
 6. **Broadcast.** Send an announcement to a scheme, a section or everyone, with a live count of how many people will receive it.
-7. **Demo clock.** Jump forward 15 or 30 minutes to show reminders firing: 10 minutes before class for students, 15 minutes before for teachers. Classes turn live, then completed.
+7. **Demo clock.** It is not in the menu, so clients only see a normal clock: open `/demo` directly. Jump forward 15 or 30 minutes to show reminders firing: 10 minutes before class for students, 15 minutes before for teachers. Classes turn live, then completed.
 
 Every page has the same KIIT banner header, and a scrolling notice strip under the top bar. The **Notices** page shows exams, events, holidays and campus updates as cards; **Profile** shows the person's details, courses and alert settings.
 

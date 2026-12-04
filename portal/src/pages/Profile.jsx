@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import clsx from 'clsx';
 import {
   UserRound, Mail, IdCard, Building2, GraduationCap, Layers, BookOpen, Bell, Volume2, MonitorSmartphone, Moon, Presentation,
-  LogOut, ShieldCheck, UploadCloud, Megaphone, Table2, Clock3, History, CalendarDays, Users
+  LogOut, ShieldCheck, UploadCloud, Megaphone, Table2, History, CalendarDays, Users
 } from 'lucide-react';
 import { get } from '../lib/api';
 import { useApp } from '../context/AppContext';
@@ -76,7 +76,6 @@ export default function Profile() {
                   { to: '/broadcast', icon: Megaphone, label: 'Broadcast', sub: 'Reach everyone in a second' },
                   { to: '/explorer', icon: Table2, label: 'Explorer', sub: 'Any section, faculty or room' },
                   { to: '/changes', icon: History, label: 'Changes log', sub: 'Every change with receipts' },
-                  { to: '/demo', icon: Clock3, label: 'Demo clock', sub: 'Move time for the demo' },
                   { to: '/notices', icon: CalendarDays, label: 'Notice board', sub: 'Everything published' }
                 ].map(t => (
                   <Link key={t.to} to={t.to} className="flex items-center gap-3 rounded-xl border border-line p-3 hover:shadow-lift hover:border-primary/40 transition">
