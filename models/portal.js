@@ -86,6 +86,7 @@ const announcementSchema = new Schema({
   title: { type: String, required: true },
   body: String,
   severity: { type: String, enum: ['info', 'warning', 'critical'], default: 'info' },
+  category: { type: String, enum: ['general', 'exam', 'event', 'holiday', 'academic', 'facility'], default: 'general' },
   audience: {
     type: { type: String, enum: ['all', 'scheme', 'sections', 'course', 'teachers'], default: 'all' },
     scheme: String,

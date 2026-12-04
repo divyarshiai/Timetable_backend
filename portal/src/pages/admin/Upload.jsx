@@ -67,7 +67,7 @@ export default function Upload() {
 
   return (
     <div className="max-w-6xl">
-      <PageHeader eyebrow="Timetable office" title="Upload timetable" subtitle="Upload once. We check it, show exactly what changes, and alert only the people affected." right={batch && <button className="btn-outline" onClick={reset}><RotateCcw className="h-4 w-4" />Start over</button>} />
+      <PageHeader icon={UploadCloud} eyebrow="Timetable office" title="Upload timetable" subtitle="Upload once. We check it, show exactly what changes, and alert only the people affected." right={batch && <button className="btn-banner-ghost" onClick={reset}><RotateCcw className="h-4 w-4" />Start over</button>} />
       <Stepper step={step} />
 
       <AnimatePresence mode="wait">

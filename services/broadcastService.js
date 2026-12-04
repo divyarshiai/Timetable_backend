@@ -65,7 +65,9 @@ function previewCount(audience) {
   return { students: a.students.size, teachers: a.teachers.size, total: a.students.size + a.teachers.size };
 }
 
-async function send(user, { title, body, severity = 'info', audience = { type: 'all' }, cancelWindow, pinned } = {}) {
+const CATEGORIES = ['general', 'exam', 'event', 'holiday', 'academic', 'facility'];
+
+async function send(user, { title, body, severity = 'info', category = 'general', audience = { type: 'all' }, cancelWindow, pinned } = {}) {
   const t = String(title || '').trim();
   if (!t) throw new BroadcastError(400, 'Title is required');
   if (!['info', 'warning', 'critical'].includes(severity)) throw new BroadcastError(400, 'Invalid priority');
@@ -74,6 +76,7 @@ async function send(user, { title, body, severity = 'info', audience = { type: '
 
   const ann = await Announcement().create({
     title: t.slice(0, 140), body: String(body || '').trim().slice(0, 1000), severity,
+    category: CATEGORIES.includes(category) ? category : 'general',
     audience: { type: audience.type || 'all', scheme: audience.scheme, sections: audience.sections, courseCode: audience.courseCode },
     pinned: !!pinned || severity === 'critical', createdBy: actor
   });
@@ -124,7 +127,7 @@ async function send(user, { title, body, severity = 'info', audience = { type: '
 
 function announcementView(a) {
   return {
-    id: String(a._id), title: a.title, body: a.body, severity: a.severity, audience: a.audience,
+    id: String(a._id), title: a.title, body: a.body, severity: a.severity, category: a.category || 'general', audience: a.audience,
     pinned: !!a.pinned, recipientCount: a.recipientCount, cancelledCount: a.cancelledCount || 0,
     by: a.createdBy ? { name: a.createdBy.name, role: a.createdBy.role } : null, createdAt: a.createdAt
   };

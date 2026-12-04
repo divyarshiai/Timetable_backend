@@ -67,6 +67,9 @@
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 h-6 text-[11px] font-semibold whitespace-nowrap; }
   .input { @apply w-full h-11 rounded-xl border border-line bg-surface px-3.5 text-sm text-ink placeholder:text-ink-3 outline-none transition focus:border-primary focus:shadow-glow; }
   .label { @apply text-xs font-semibold uppercase tracking-wider text-ink-3; }
+  .btn-banner { @apply btn bg-white text-primary shadow-lg hover:bg-white/90; }
+  .btn-banner-ghost { @apply btn bg-white/15 text-white border border-white/25 backdrop-blur hover:bg-white/25; }
+  .banner-bg { background: linear-gradient(120deg, #312E81 0%, #4F46E5 35%, #7C3AED 68%, #0F8F4F 120%); background-size: 180% 180%; }
   .text-gradient { @apply bg-gradient-to-r from-primary to-violet bg-clip-text text-transparent; }
   .hatched { background-image: repeating-linear-gradient(135deg, rgb(var(--cancelled) / 0.10) 0 6px, transparent 6px 12px); }
   .skeleton { @apply relative overflow-hidden bg-surface-2 rounded-lg; }

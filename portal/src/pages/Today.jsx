@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
-import { MapPin, User2, Users, CalendarDays, Bell, Megaphone, Sparkles, Coffee, PartyPopper, ArrowRight, Timer, BookOpen, CalendarCheck, History } from 'lucide-react';
+import { MapPin, User2, Users, CalendarDays, Bell, Megaphone, Sparkles, Coffee, PartyPopper, ArrowRight, Timer, BookOpen, CalendarCheck, History, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { get } from '../lib/api';
 import { useApp, useNow } from '../context/AppContext';
@@ -10,7 +10,7 @@ import { fmtTime, fmtDay, fmtLongDay, relTime, partsIST } from '../lib/time';
 import { OFF, courseHue, displayStatus } from '../lib/status';
 import { CountdownRing } from '../components/CountdownRing';
 import { DayTimeline, ClassDrawer, RoomText, timeRange } from '../components/ClassViews';
-import { AnimatedNumber, CourseBadge, EmptyState, Skeleton, StatusChip, spring, stagger } from '../components/ui';
+import { CourseBadge, EmptyState, PageBanner, Skeleton, StatusChip, spring } from '../components/ui';
 import { NotifRow } from '../components/Shell';
 
 export function greeting(now) {
@@ -32,24 +32,18 @@ export default function Today({ HeroActions, DrawerActions, extraSide }) {
 
   return (
     <div>
-      <motion.div className="flex flex-wrap items-end justify-between gap-3 mb-5" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <div>
-          <div className="label mb-1">{fmtLongDay(now)}</div>
-          <h1 className="text-2xl sm:text-[30px] font-extrabold">{greeting(now)}, <span className="text-gradient">{first}</span> 👋</h1>
-          <p className="text-sm text-ink-2 mt-1">
-            {data.stats.remainingToday > 0
-              ? <>You have <b className="text-ink">{data.stats.remainingToday}</b> more {data.stats.remainingToday === 1 ? 'class' : 'classes'} today{role === 'teacher' ? ` · ${data.studentsReached} students across ${data.sectionsTaught?.length} sections` : ''}.</>
-              : data.stats.classesToday > 0 ? 'All done for today. Nice work!' : 'No classes today.'}
-          </p>
-        </div>
-      </motion.div>
+      <PageBanner icon={Sun} eyebrow={fmtLongDay(now)}
+        title={<>{greeting(now)}, {first} 👋</>}
+        subtitle={data.stats.remainingToday > 0
+          ? `You have ${data.stats.remainingToday} more ${data.stats.remainingToday === 1 ? 'class' : 'classes'} today${role === 'teacher' ? ` · ${data.studentsReached} students across ${data.sectionsTaught?.length} sections` : ''}.`
+          : data.stats.classesToday > 0 ? 'All done for today. Nice work!' : 'No classes today.'}
+        actions={<><Link to="/week" className="btn-banner-ghost"><CalendarDays className="h-4 w-4" />My week</Link><Link to="/notices" className="btn-banner"><Megaphone className="h-4 w-4" />Notice board</Link></>}
+        stats={statItems(data.stats, role)} />
 
       <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
         <div className="space-y-5 min-w-0">
-          {next ? <NextHero occ={next} after={data.afterNext} now={now} role={role} onOpen={setOpen} Actions={HeroActions} />
+          {next ? <NextHero occ={next} after={data.afterNext} later={data.today.filter(o => o.id !== next.id && o.phase === 'upcoming')} now={now} role={role} onOpen={setOpen} Actions={HeroActions} />
             : <NoMoreHero first={data.firstUpcomingDay} now={now} onOpen={setOpen} />}
-
-          <StatRow stats={data.stats} role={role} />
 
           <section className="card !rounded-2xl p-4 sm:p-6">
             <div className="flex items-center justify-between mb-4">
@@ -78,7 +72,7 @@ export default function Today({ HeroActions, DrawerActions, extraSide }) {
   );
 }
 
-function NextHero({ occ, after, now, role, onOpen, Actions }) {
+function NextHero({ occ, after, later = [], now, role, onOpen, Actions }) {
   const [solid, soft] = courseHue(occ.courseCode);
   const off = OFF.has(occ.status);
   const live = occ.phase === 'live' && !off;
@@ -111,6 +105,33 @@ function NextHero({ occ, after, now, role, onOpen, Actions }) {
             </div>
           )}
         </div>
+        <div className="hidden lg:block w-64 shrink-0 self-stretch border-l border-line/70 pl-5">
+          <div className="label mb-2">Later today</div>
+          {later.length ? (
+            <div className="space-y-1.5">
+              {later.slice(0, 4).map(o => {
+                const s = displayStatus(o);
+                return (
+                  <button key={o.id} onClick={() => onOpen(o)} className="w-full flex items-center gap-2.5 rounded-xl p-2 text-left hover:bg-surface-2/80 transition">
+                    <CourseBadge code={o.courseCode} size={32} />
+                    <span className="min-w-0 flex-1">
+                      <span className={clsx('block text-sm font-semibold truncate', OFF.has(o.status) && 'line-through text-ink-3')}>{o.courseName || o.courseCode}{role !== 'student' ? ` · ${o.section}` : ''}</span>
+                      <span className="flex items-center gap-1.5 text-[11px] text-ink-3 min-w-0"><span className="truncate">{fmtTime(o.effectiveStartsAt || o.startsAt)} · {o.status === 'room_changed' ? o.override?.next?.room || o.room : o.room || 'TBA'}</span>
+                        {o.status !== 'scheduled' && <StatusChip occ={o} className="!h-4 !px-1.5 !text-[9px] shrink-0" />}</span>
+                    </span>
+                  </button>
+                );
+              })}
+              {later.length > 4 && <div className="text-[11px] text-ink-3 px-2">+{later.length - 4} more in the timeline</div>}
+            </div>
+          ) : (
+            <div className="rounded-xl bg-surface-2/70 p-4 text-center">
+              <Coffee className="h-6 w-6 text-primary mx-auto mb-1.5" />
+              <div className="text-sm font-semibold">Last class of the day</div>
+              <div className="text-[11px] text-ink-3">Nothing else after this one.</div>
+            </div>
+          )}
+        </div>
       </div>
     </motion.section>
   );
@@ -136,26 +157,13 @@ function NoMoreHero({ first, now, onOpen }) {
   );
 }
 
-function StatRow({ stats, role }) {
-  const items = [
-    { icon: CalendarCheck, label: 'Classes today', value: stats.classesToday, tone: 'from-primary to-violet' },
-    { icon: Timer, label: 'Still to go', value: stats.remainingToday, tone: 'from-sky-500 to-primary' },
-    { icon: BookOpen, label: 'This week', value: stats.classesThisWeek, tone: 'from-emerald-500 to-teal-500' },
-    { icon: History, label: role === 'teacher' ? 'Changes you made' : 'Changes this week', value: stats.changesThisWeek, tone: 'from-amber-500 to-rose-500' }
+export function statItems(stats, role) {
+  return [
+    { icon: CalendarCheck, label: 'Classes today', value: stats.classesToday },
+    { icon: Timer, label: 'Still to go', value: stats.remainingToday },
+    { icon: BookOpen, label: 'This week', value: stats.classesThisWeek },
+    { icon: History, label: role === 'teacher' ? 'Changes in your classes' : 'Changes this week', value: stats.changesThisWeek }
   ];
-  return (
-    <motion.div className="grid grid-cols-2 lg:grid-cols-4 gap-3" variants={stagger.container} initial="hidden" animate="show">
-      {items.map(it => (
-        <motion.div key={it.label} variants={stagger.item} className="card !rounded-2xl p-4 flex items-center gap-3">
-          <div className={`h-10 w-10 rounded-xl bg-gradient-to-br ${it.tone} grid place-items-center shadow-sm`}><it.icon className="h-5 w-5 text-white" /></div>
-          <div>
-            <div className="font-display text-2xl font-extrabold leading-none"><AnimatedNumber value={it.value} /></div>
-            <div className="text-[11px] text-ink-3 font-medium mt-1">{it.label}</div>
-          </div>
-        </motion.div>
-      ))}
-    </motion.div>
-  );
 }
 
 function AlertsCard({ items, unread, now }) {
@@ -177,7 +185,7 @@ function AnnouncementsCard({ items, now }) {
   if (!items?.length) return null;
   return (
     <section className="card !rounded-2xl overflow-hidden">
-      <div className="flex items-center gap-2 px-4 h-14 border-b border-line"><Megaphone className="h-4 w-4 text-violet" /><h3 className="font-display font-bold">Announcements</h3></div>
+      <div className="flex items-center justify-between px-4 h-14 border-b border-line"><div className="flex items-center gap-2"><Megaphone className="h-4 w-4 text-violet" /><h3 className="font-display font-bold">Notice board</h3></div><Link to="/notices" className="text-xs font-semibold text-primary">See all</Link></div>
       <div className="divide-y divide-line/60">
         {items.slice(0, 3).map(a => (
           <div key={a.id} className="p-4">
@@ -197,7 +205,7 @@ function AnnouncementsCard({ items, now }) {
 function TodaySkeleton() {
   return (
     <div className="space-y-5">
-      <Skeleton className="h-10 w-72" />
+      <Skeleton className="h-60 !rounded-hero" />
       <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
         <div className="space-y-5"><Skeleton className="h-56 !rounded-hero" /><div className="grid grid-cols-4 gap-3">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-20 !rounded-2xl" />)}</div><Skeleton className="h-80 !rounded-2xl" /></div>
         <div className="space-y-5"><Skeleton className="h-72 !rounded-2xl" /><Skeleton className="h-48 !rounded-2xl" /></div>

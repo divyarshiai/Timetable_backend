@@ -17,6 +17,8 @@ const Broadcast = lazy(() => import('./pages/admin/Broadcast'));
 const Explorer = lazy(() => import('./pages/admin/Explorer'));
 const ChangesLog = lazy(() => import('./pages/admin/ChangesLog'));
 const DemoControl = lazy(() => import('./pages/admin/DemoControl'));
+const Notices = lazy(() => import('./pages/Notices'));
+const Profile = lazy(() => import('./pages/Profile'));
 
 const HOME = { admin: '/command', teacher: '/today', student: '/today' };
 
@@ -39,6 +41,8 @@ export default function App() {
         <Route path="/today" element={<Guard roles={['student', 'teacher']}>{user?.role === 'teacher' ? <Lazy><TeacherToday /></Lazy> : <Today />}</Guard>} />
         <Route path="/week" element={<Guard roles={['student', 'teacher']}>{user?.role === 'teacher' ? <Lazy><TeacherWeek /></Lazy> : <Week />}</Guard>} />
         <Route path="/alerts" element={<Alerts />} />
+        <Route path="/notices" element={<Lazy><Notices /></Lazy>} />
+        <Route path="/profile" element={<Lazy><Profile /></Lazy>} />
         <Route path="/changes" element={<Guard roles={['teacher', 'admin']}><Lazy>{user?.role === 'admin' ? <ChangesLog /> : <MyChanges />}</Lazy></Guard>} />
         <Route path="/command" element={<Guard roles={['admin']}><Lazy><Command /></Lazy></Guard>} />
         <Route path="/upload" element={<Guard roles={['admin']}><Lazy><Upload /></Lazy></Guard>} />

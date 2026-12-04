@@ -301,44 +301,113 @@ function emailFor(first, last, suffix) {
   const todayKey = T.dateKeyOf(nowMs);
   console.log(`Demo clock: ${T.fmtDay(nowMs)} ${T.fmtTime(nowMs)} (${snap.mode})`);
 
-  // ---- History: a few past changes, notifications and announcements ----
+  // ---- History: past and upcoming changes, notifications and announcements ----
   await dir.reload();
-  const actorFor = doc => ({ id: doc._id, model: 'Student', role: 'teacher', name: doc.name });
+  const personaIds = new Set(personaDocs.map(p => String(p._id)));
+  const asActor = doc => ({ id: String(doc._id || doc.id), name: doc.name });
   const tnmDoc = personaDocs.find(p => p.role === 'teacher' && p.department === 'Mathematics');
   const evsDoc = personaDocs.find(p => p.role === 'teacher' && p.department === 'Environmental Science');
   const weekFrom = T.weekStart(todayKey);
-  const pastOccs = (await occurrences.getOccurrences({ from: T.addDays(weekFrom, -7), to: T.addDays(todayKey, -1), includeTeachers: false }))
-    .filter(o => new Date(o.endsAt).getTime() < nowMs)
-    .sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt)); // most recent first, so history lands in this week
+  const allOccs = await occurrences.getOccurrences({ from: T.addDays(weekFrom, -7), to: T.addDays(weekFrom, 4), includeTeachers: false });
+  const pastOccs = allOccs.filter(o => new Date(o.endsAt).getTime() < nowMs).sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt));
+  // Upcoming changes start at least 2 h from now, so the live demo class stays untouched
+  const futureOccs = allOccs.filter(o => new Date(o.startsAt).getTime() > nowMs + 2 * 3600000).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+  const roomPool = (dir.rooms || []).filter(r => /^[A-Z0-9-]{3,}$/.test(r));
+  const otherRoom = cur => { for (let i = 0; i < 20; i++) { const r = pick(roomPool); if (r && r !== cur) return r; } return 'B-305'; };
+  const used = new Set();
 
-  async function pastChange(occ, actorDoc, type, extra, hoursBefore, read) {
-    if (!occ) return;
-    const createdAt = new Date(new Date(occ.startsAt).getTime() - hoursBefore * 3600000);
+  async function addChange(occ, actor, type, extra = {}, createdAt, { readShare = 1, personaUnread = false } = {}) {
+    if (!occ || used.has(occ.id)) return null;
+    used.add(occ.id);
+    createdAt = new Date(Math.min(createdAt.getTime(), nowMs - 5 * 60000));
     const doc = {
       type, status: 'active', slotKey: occ.slotKey, date: occ.date, scheme: occ.scheme, section: occ.section,
       courseCode: occ.courseCode, courseName: occ.courseName,
       original: { startsAt: new Date(occ.startsAt), endsAt: new Date(occ.endsAt), room: occ.room },
-      createdBy: actorFor(actorDoc), seedTag: TAG, createdAt, updatedAt: createdAt, ...extra
+      createdBy: { id: new mongoose.Types.ObjectId(actor.id), model: 'Student', role: 'teacher', name: actor.name },
+      seedTag: TAG, createdAt, updatedAt: createdAt, reason: extra.reason
     };
+    if (type === 'room_changed') doc.next = { date: occ.date, startsAt: new Date(occ.startsAt), endsAt: new Date(occ.endsAt), room: extra.room || otherRoom(occ.room) };
+    if (type === 'late') doc.lateMinutes = extra.lateMinutes || 10;
     const o = await ClassOverride().create(doc);
-    await alerts.notifyChange(o.toObject(), occ, { id: String(actorDoc._id), name: actorDoc.name, role: 'teacher' }, { silent: true, createdAt, readAt: read ? new Date(createdAt.getTime() + 600000) : null, seedTag: TAG });
+    await alerts.notifyChange(o.toObject(), occ, { id: actor.id, name: actor.name, role: 'teacher' }, { silent: true, createdAt, readAt: new Date(createdAt.getTime() + 10 * 60000), seedTag: TAG });
+    const ns = await Notification().find({ 'data.overrideId': String(o._id) }, { _id: 1, recipient: 1 }).lean();
+    const unread = ns.filter(n => personaIds.has(String(n.recipient)) ? personaUnread : rand() > readShare).map(n => n._id);
+    if (unread.length) await Notification().updateMany({ _id: { $in: unread } }, { $set: { readAt: null } });
+    return o;
   }
-  const mine = (doc, filter) => pastOccs.filter(o => dir.pairsOf(doc._id).has(dir.pairKey(o.courseCode, o.section)) && (!filter || filter(o)));
+  const hoursBefore = (occ, h) => new Date(new Date(occ.startsAt).getTime() - h * 3600000);
+  const hoursAgo = h => new Date(nowMs - h * 3600000);
+  const taughtBy = (doc, list) => list.filter(o => dir.pairsOf(doc._id).has(dir.pairKey(o.courseCode, o.section)));
+  const ofSection = (sec, list) => list.filter(o => o.section === sec);
+
+  // Dr. Rakesh Panda: a full history, plus two upcoming changes he can still undo
   if (tnmDoc) {
-    const list = mine(tnmDoc);
-    await pastChange(list.find(o => o.section !== 'B16'), tnmDoc, 'cancelled', { reason: 'Official duty' }, 20, true);
-    const b16 = list.filter(o => o.section === 'B16');
-    await pastChange(b16[0], tnmDoc, 'room_changed', { next: { date: b16[0] && b16[0].date, startsAt: b16[0] && new Date(b16[0].startsAt), endsAt: b16[0] && new Date(b16[0].endsAt), room: 'B-305' }, reason: 'Projector not working in the usual room' }, 3, true);
-    await pastChange(b16[1], tnmDoc, 'late', { lateMinutes: 10, reason: 'Stuck in traffic' }, 0.3, true);
+    const me = asActor(tnmDoc);
+    const past = taughtBy(tnmDoc, pastOccs);
+    const b16 = past.filter(o => o.section === 'B16');
+    const rest = past.filter(o => o.section !== 'B16');
+    await addChange(b16[0], me, 'room_changed', { room: 'B-305', reason: 'Projector not working in the usual room' }, hoursBefore(b16[0] || {}, 3));
+    await addChange(rest[0], me, 'cancelled', { reason: 'Official duty' }, hoursBefore(rest[0] || {}, 20));
+    await addChange(b16[1], me, 'late', { lateMinutes: 10, reason: 'Stuck in traffic' }, hoursBefore(b16[1] || {}, 0.3));
+    await addChange(rest[2], me, 'late', { lateMinutes: 5, reason: 'Previous class overran' }, hoursBefore(rest[2] || {}, 0.2), { readShare: 0.9 });
+    await addChange(rest[4], me, 'room_changed', { reason: 'AC not working in the usual room' }, hoursBefore(rest[4] || {}, 2), { readShare: 0.85 });
+    await addChange(rest[6], me, 'cancelled', { reason: 'Attending a workshop at KIIT TBI' }, hoursBefore(rest[6] || {}, 26), { readShare: 0.95 });
+    await addChange(rest[8], me, 'late', { lateMinutes: 15, reason: 'Faculty meeting ran long' }, hoursBefore(rest[8] || {}, 0.25), { readShare: 0.8 });
+    const fut = taughtBy(tnmDoc, futureOccs).filter(o => o.section !== 'B16' || o.date !== todayKey);
+    const f1 = fut.find(o => o.section !== 'B16' && T.weekdayOf(o.date) >= 4);
+    await addChange(f1, me, 'room_changed', { reason: 'Smart-board room booked for a demo lecture' }, hoursAgo(5), { readShare: 0.6 });
+    const f2 = fut.find(o => o.section !== 'B16' && o !== f1 && T.weekdayOf(o.date) === 5);
+    await addChange(f2, me, 'cancelled', { reason: 'Presenting a paper at NIT Rourkela' }, hoursAgo(20), { readShare: 0.75 });
   }
   if (evsDoc) {
-    const list = mine(evsDoc);
-    await pastChange(list[0], evsDoc, 'cancelled', { reason: 'Unwell' }, 15, false);
+    const me = asActor(evsDoc);
+    const past = taughtBy(evsDoc, pastOccs);
+    await addChange(past[0], me, 'cancelled', { reason: 'Unwell' }, hoursBefore(past[0] || {}, 15), { readShare: 0.9 });
+    await addChange(past[3], me, 'late', { lateMinutes: 10, reason: 'Stuck in traffic' }, hoursBefore(past[3] || {}, 0.3));
+    await addChange(past[6], me, 'room_changed', { reason: 'Seminar hall needed for a guest lecture' }, hoursBefore(past[6] || {}, 4), { readShare: 0.85 });
+    const fut = taughtBy(evsDoc, futureOccs);
+    await addChange(fut[1], me, 'room_changed', { reason: 'Field visit briefing in the seminar hall' }, hoursAgo(3), { readShare: 0.5 });
+  }
+
+  // Upcoming changes the student personas will see on their week (unread, so they show as new)
+  const teacherOf = occ => { const t = dir.teachersFor(occ.courseCode, occ.section).find(x => !x.isPersona) || dir.teachersFor(occ.courseCode, occ.section)[0]; return t ? { id: String(t.id), name: t.name } : null; };
+  const b16Future = ofSection('B16', futureOccs).filter(o => o.courseCode !== 'T&NM');
+  const b16Today = b16Future.find(o => o.date === todayKey);
+  if (b16Today && teacherOf(b16Today)) await addChange(b16Today, teacherOf(b16Today), 'room_changed', { reason: 'Lab equipment being serviced' }, hoursAgo(1), { readShare: 0.4, personaUnread: true });
+  const b16Wed = b16Future.find(o => o.date !== todayKey && !used.has(o.id));
+  if (b16Wed && teacherOf(b16Wed)) await addChange(b16Wed, teacherOf(b16Wed), 'late', { lateMinutes: 15, reason: 'Coming from another campus' }, hoursAgo(6), { readShare: 0.55, personaUnread: true });
+  const b16Fri = b16Future.find(o => T.weekdayOf(o.date) === 5 && !used.has(o.id));
+  if (b16Fri && teacherOf(b16Fri)) await addChange(b16Fri, teacherOf(b16Fri), 'cancelled', { reason: 'Faculty on approved leave' }, hoursAgo(9), { readShare: 0.7 });
+  for (const o of ofSection('A1', futureOccs).filter((x, i) => i === 1 || i === 4)) {
+    const t = teacherOf(o);
+    if (t) await addChange(o, t, rand() > 0.5 ? 'room_changed' : 'late', { lateMinutes: 10, reason: pick(['Room double-booked', 'Previous class overran', 'Projector not working']) }, hoursAgo(4 + rand() * 10), { readShare: 0.6, personaUnread: true });
+  }
+
+  // Changes by other faculty across the institute, so the office log and charts look like a real week
+  const REASONS = {
+    cancelled: ['Official duty', 'Faculty on approved leave', 'Unwell', 'Attending a conference', 'University event in the hall'],
+    late: ['Stuck in traffic', 'Previous class overran', 'Coming from another campus', 'Faculty meeting ran long'],
+    room_changed: ['Projector not working', 'AC not working', 'Room double-booked', 'Smart-board needed', 'Room under maintenance']
+  };
+  const coreSections = new Set(dir.sections.filter(s => /^[AB]\d+$/.test(s)));
+  const others = list => list.filter(o => coreSections.has(o.section) && !['B16', 'A1'].includes(o.section));
+  const pastPool = others(pastOccs);
+  const futPool = others(futureOccs);
+  for (let i = 0; i < 26; i++) {
+    const future = i % 4 === 3;
+    const occ = pick(future ? futPool : pastPool);
+    if (!occ) continue;
+    const t = teacherOf(occ);
+    if (!t) continue;
+    const type = pick(['cancelled', 'late', 'late', 'room_changed', 'room_changed']);
+    const createdAt = future ? hoursAgo(1 + rand() * 30) : hoursBefore(occ, type === 'late' ? 0.3 : 1 + rand() * 20);
+    await addChange(occ, t, type, { reason: pick(REASONS[type]), lateMinutes: pick([5, 10, 10, 15, 20]) }, createdAt, { readShare: 0.55 + rand() * 0.4 });
   }
 
   // Past reminders for the student personas (read), so their alert centre isn't empty
   for (const p of personaDocs.filter(x => x.role === 'student')) {
-    const occs = pastOccs.filter(o => dir.pairsOf(p._id).has(dir.pairKey(o.courseCode, o.section)) && o.status === 'scheduled').slice(0, 4);
+    const occs = pastOccs.filter(o => dir.pairsOf(p._id).has(dir.pairKey(o.courseCode, o.section)) && !used.has(o.id)).slice(0, 10);
     for (const o of occs) {
       await alerts.dispatch({
         recipients: [String(p._id)], type: 'reminder', severity: 'info', dedupeKey: `reminder:${o.id}:student`, seedTag: TAG, silent: true,
@@ -348,24 +417,44 @@ function emailFor(first, last, suffix) {
       });
     }
   }
-
-  const annCreated = new Date(nowMs - 26 * 3600000);
-  const ann1 = await Announcement().create({
-    title: 'Mid-semester exam schedule published', body: 'The Spring 2026 mid-semester schedule is now on the notice board and in the KIIT portal. Classes continue as per timetable until the exam week.',
-    severity: 'info', audience: { type: 'all' }, pinned: false, createdBy: { id: admin._id, model: 'User', role: 'admin', name: admin.name }, seedTag: TAG, createdAt: annCreated, updatedAt: annCreated
-  });
-  const ann2Created = new Date(nowMs - 50 * 3600000);
-  const ann2 = await Announcement().create({
-    title: 'Scheme B: lab coats mandatory from Monday', body: 'All Scheme B students must carry lab coats for Physics and Chemistry labs from Monday.',
-    severity: 'warning', audience: { type: 'scheme', scheme: 'B' }, createdBy: { id: admin._id, model: 'User', role: 'admin', name: admin.name }, seedTag: TAG, createdAt: ann2Created, updatedAt: ann2Created
-  });
-  for (const [ann, aud, created] of [[ann1, { type: 'all' }, annCreated], [ann2, { type: 'scheme', scheme: 'B' }, ann2Created]]) {
-    const resolved = require('../services/broadcastService').resolveAudience(aud);
-    const ids = [...resolved.students, ...resolved.teachers].filter(id => dir.person(id) && dir.person(id).isPersona);
-    await alerts.dispatch({ recipients: ids, type: 'broadcast', severity: ann.severity, dedupeKey: `broadcast:${ann._id}`, seedTag: TAG, silent: true, createdAt: created, readAt: created, render: () => ({ title: ann.title, body: ann.body }), data: { announcementId: String(ann._id) } });
-    ann.recipientCount = resolved.students.size + resolved.teachers.size;
-    await ann.save();
+  // ...and for the teacher personas, 15 minutes before
+  for (const p of personaDocs.filter(x => x.role === 'teacher')) {
+    const occs = pastOccs.filter(o => dir.pairsOf(p._id).has(dir.pairKey(o.courseCode, o.section)) && !used.has(o.id)).slice(0, 6);
+    for (const o of occs) {
+      await alerts.dispatch({
+        recipients: [String(p._id)], type: 'reminder', severity: 'info', dedupeKey: `reminder:${o.id}:teacher`, seedTag: TAG, silent: true,
+        createdAt: new Date(new Date(o.startsAt).getTime() - 15 * 60000), readAt: new Date(new Date(o.startsAt).getTime() - 14 * 60000),
+        render: () => ({ title: `${o.courseCode} · ${o.section} in 15 min`, body: `${o.courseName} starts at ${T.fmtTime(o.startsAt)}${o.room ? ' in ' + o.room : ''}.` }),
+        data: { occurrenceId: o.id, courseCode: o.courseCode, section: o.section, date: o.date, startsAt: o.startsAt, room: o.room, leadMinutes: 15 }
+      });
+    }
   }
+
+  // Notice board
+  const ANNS = [
+    { h: 2, title: 'Wi-Fi maintenance in Campus 3 this Saturday', body: 'KIIT-WiFi will be unavailable in Campus 3 from 8 AM to 1 PM on Saturday for an upgrade. Download any study material you need beforehand.', severity: 'warning', category: 'facility', audience: { type: 'all' }, unread: true },
+    { h: 5, title: 'KIIT Fest 2026: registrations are open', body: 'Register for cultural, technical and sports events on the KIIT Fest portal by 20 December. Teams of up to 4 students.', severity: 'info', category: 'event', audience: { type: 'all' }, unread: true },
+    { h: 8, title: 'Faculty meeting: Thursday, 4:00 PM', body: 'All first-year faculty: review of mid-semester preparation in the Campus 3 auditorium. Please bring your attendance summaries.', severity: 'info', category: 'academic', audience: { type: 'teachers' } },
+    { h: 26, title: 'Mid-semester exams from 14 December', body: 'The Spring 2026 mid-semester schedule is now on the notice board. Classes continue as per timetable until the exam week. Admit cards will be available in the KIIT portal from 11 December.', severity: 'warning', category: 'exam', audience: { type: 'all' }, pinned: true },
+    { h: 30, title: 'B16: extra T&NM doubt-clearing session', body: 'Dr. Rakesh Panda will hold a doubt-clearing session for Section B16 on Saturday at 10 AM in Room 406. Attendance is optional.', severity: 'info', category: 'academic', audience: { type: 'sections', sections: ['B16'] } },
+    { h: 50, title: 'Scheme B: lab coats mandatory from Monday', body: 'All Scheme B students must carry lab coats for Physics and Chemistry labs from Monday. Students without one will not be allowed into the lab.', severity: 'warning', category: 'academic', audience: { type: 'scheme', scheme: 'B' } },
+    { h: 74, title: 'Campus closed on 25 December', body: 'The university will remain closed on Friday, 25 December for Christmas. Classes resume as usual on Monday.', severity: 'info', category: 'holiday', audience: { type: 'all' } },
+    { h: 98, title: 'Central library open till midnight during exams', body: 'From 10 December to 24 December the central library will stay open until 12 midnight. Carry your KIIT ID card.', severity: 'info', category: 'facility', audience: { type: 'all' } },
+    { h: 140, title: 'Internal hackathon: register your team', body: 'The internal round for Smart India Hackathon is on 19 December. Register your team of 6 with a faculty mentor by 15 December.', severity: 'info', category: 'event', audience: { type: 'all' } }
+  ];
+  const { resolveAudience } = require('../services/broadcastService');
+  for (const a of ANNS) {
+    const created = hoursAgo(a.h);
+    const resolved = resolveAudience(a.audience);
+    const ann = await Announcement().create({
+      title: a.title, body: a.body, severity: a.severity, category: a.category, audience: a.audience, pinned: !!a.pinned,
+      createdBy: { id: admin._id, model: 'User', role: 'admin', name: admin.name }, seedTag: TAG, createdAt: created, updatedAt: created,
+      recipientCount: resolved.students.size + resolved.teachers.size
+    });
+    const ids = [...resolved.students, ...resolved.teachers].filter(id => dir.person(id) && dir.person(id).isPersona);
+    await alerts.dispatch({ recipients: ids, type: 'broadcast', severity: a.severity, dedupeKey: `broadcast:${ann._id}`, seedTag: TAG, silent: true, createdAt: created, readAt: a.unread ? null : created, render: () => ({ title: a.title, body: a.body }), data: { announcementId: String(ann._id) } });
+  }
+  console.log(`History: ${used.size} class changes, ${ANNS.length} announcements`);
 
   await AppState().updateOne({ key: 'seed' }, { $set: { value: { at: new Date(), students: insertedStudents.length, teachers: insertedTeachers.length } } }, { upsert: true });
   console.log(`Done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);

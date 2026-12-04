@@ -4,12 +4,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { Radio, DoorOpen, History, Send, Eye, Users, GraduationCap, Presentation, Building2, Activity, ShieldAlert, Cpu, UploadCloud, Megaphone, Clock3, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Radio, DoorOpen, History, Send, Eye, Users, GraduationCap, Presentation, Building2, Activity, ShieldAlert, Cpu, UploadCloud, Megaphone, Clock3, ArrowRight, CheckCircle2, LayoutDashboard } from 'lucide-react';
 import { get } from '../../lib/api';
 import { useApp, useNow } from '../../context/AppContext';
 import { fmtTime, fmtLongDay, relTime } from '../../lib/time';
 import { STATUS, TONE, courseHue } from '../../lib/status';
-import { AnimatedNumber, CourseBadge, EmptyState, LiveDot, Skeleton, spring, stagger, Avatar } from '../../components/ui';
+import { AnimatedNumber, CourseBadge, EmptyState, LiveDot, PageBanner, Skeleton, spring, stagger, Avatar } from '../../components/ui';
 import { greeting } from '../Today';
 
 export default function Command() {
@@ -31,24 +31,23 @@ export default function Command() {
     return () => offs.forEach(f => f());
   }, [on, qc]);
 
-  if (isLoading || !data) return <div className="space-y-5"><Skeleton className="h-12 w-80" /><div className="grid grid-cols-4 gap-4">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-32 !rounded-2xl" />)}</div><Skeleton className="h-96 !rounded-2xl" /></div>;
+  if (isLoading || !data) return <div className="space-y-5"><Skeleton className="h-60 !rounded-hero" /><div className="grid grid-cols-4 gap-4">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-32 !rounded-2xl" />)}</div><Skeleton className="h-96 !rounded-2xl" /></div>;
   const t = data.today;
   const seenPct = data.notifications.delivered ? Math.round((data.notifications.seen / data.notifications.delivered) * 100) : 0;
   const pres = presence || data.presence;
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
-        <div>
-          <div className="label mb-1">{fmtLongDay(now)} · Command centre</div>
-          <h1 className="text-2xl sm:text-[30px] font-extrabold">{greeting(now)}, <span className="text-gradient">Timetable Office</span></h1>
-          <p className="text-sm text-ink-2 mt-1">{t.classes} classes today across {data.counts.sections} sections · {data.counts.students.toLocaleString('en-IN')} students · {data.counts.teachers} faculty</p>
-        </div>
-        <div className="flex gap-2">
-          <Link to="/upload" className="btn-outline"><UploadCloud className="h-4 w-4" />Upload timetable</Link>
-          <Link to="/broadcast" className="btn-primary"><Megaphone className="h-4 w-4" />Broadcast</Link>
-        </div>
-      </div>
+      <PageBanner icon={LayoutDashboard} eyebrow={`${fmtLongDay(now)} · Command centre`}
+        title={<>{greeting(now)}, Timetable Office</>}
+        subtitle={`${t.classes} classes today across ${data.counts.sections} sections · ${data.counts.students.toLocaleString('en-IN')} students · ${data.counts.teachers} faculty`}
+        actions={<><Link to="/upload" className="btn-banner-ghost"><UploadCloud className="h-4 w-4" />Upload timetable</Link><Link to="/broadcast" className="btn-banner"><Megaphone className="h-4 w-4" />Broadcast</Link></>}
+        stats={[
+          { icon: Building2, label: 'Sections', value: data.counts.sections },
+          { icon: GraduationCap, label: 'Students', value: data.counts.students },
+          { icon: Presentation, label: 'Faculty', value: data.counts.teachers },
+          { icon: DoorOpen, label: 'Rooms', value: t.roomsTotal }
+        ]} />
 
       <motion.div className="grid grid-cols-2 xl:grid-cols-4 gap-4" variants={stagger.container} initial="hidden" animate="show">
         <Tile icon={Radio} grad="from-emerald-500 to-teal-500" label="Classes running now" value={t.liveNow} sub={`${t.completed} done · ${t.upcoming} to go`} live={t.liveNow > 0} />

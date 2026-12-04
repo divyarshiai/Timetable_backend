@@ -26,13 +26,16 @@ export default {
         ring: { '0%,100%': { transform: 'rotate(0)' }, '15%': { transform: 'rotate(14deg)' }, '30%': { transform: 'rotate(-12deg)' }, '45%': { transform: 'rotate(8deg)' }, '60%': { transform: 'rotate(-6deg)' }, '75%': { transform: 'rotate(3deg)' } },
         shimmer: { '100%': { transform: 'translateX(100%)' } },
         float: { '0%,100%': { transform: 'translateY(0)' }, '50%': { transform: 'translateY(-8px)' } },
-        gradient: { '0%,100%': { backgroundPosition: '0% 50%' }, '50%': { backgroundPosition: '100% 50%' } }
+        gradient: { '0%,100%': { backgroundPosition: '0% 50%' }, '50%': { backgroundPosition: '100% 50%' } },
+        marquee: { '0%': { transform: 'translateX(0)' }, '100%': { transform: 'translateX(-50%)' } }
       },
       animation: {
         ring: 'ring 0.9s ease-in-out',
         shimmer: 'shimmer 1.6s infinite',
         float: 'float 6s ease-in-out infinite',
-        gradient: 'gradient 12s ease infinite'
+        gradient: 'gradient 12s ease infinite',
+        'spin-slow': 'spin 60s linear infinite',
+        marquee: 'marquee 45s linear infinite'
       }
     }
   },

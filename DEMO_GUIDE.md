@@ -49,6 +49,8 @@ All demo people are made up and use `@demo.kiit.local` addresses. No real emails
 6. **Broadcast.** Send an announcement to a scheme, a section or everyone, with a live count of how many people will receive it.
 7. **Demo clock.** Jump forward 15 or 30 minutes to show reminders firing: 10 minutes before class for students, 15 minutes before for teachers. Classes turn live, then completed.
 
+Every page has the same KIIT banner header, and a scrolling notice strip under the top bar. The **Notices** page shows exams, events, holidays and campus updates as cards; **Profile** shows the person's details, courses and alert settings.
+
 The top bar also has a dark-mode switch and a **presentation mode** with larger text for a projector.
 
 ## Where things are

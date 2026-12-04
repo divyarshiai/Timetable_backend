@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
 import {
   CalendarDays, Sun, Bell, LayoutDashboard, UploadCloud, Megaphone, Search, History, Clock3, Moon, Presentation,
-  LogOut, Wifi, WifiOff, X, Volume2, VolumeX, MonitorSmartphone, Menu, Table2, CheckCheck, Pin
+  LogOut, Wifi, WifiOff, X, Volume2, VolumeX, MonitorSmartphone, Menu, Table2, CheckCheck, Pin, Newspaper, UserRound, ChevronRight
 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useApp, useNow, toneSoft, toneText } from '../context/AppContext';
@@ -17,21 +17,27 @@ const NAV = {
   student: [
     { to: '/today', label: 'Today', icon: Sun },
     { to: '/week', label: 'My week', icon: CalendarDays },
-    { to: '/alerts', label: 'Alerts', icon: Bell, badge: true }
+    { to: '/alerts', label: 'Alerts', icon: Bell, badge: true },
+    { to: '/notices', label: 'Notices', icon: Newspaper },
+    { to: '/profile', label: 'Profile', icon: UserRound }
   ],
   teacher: [
     { to: '/today', label: 'Today', icon: Sun },
     { to: '/week', label: 'My week', icon: CalendarDays },
     { to: '/changes', label: 'My changes', icon: History },
-    { to: '/alerts', label: 'Alerts', icon: Bell, badge: true }
+    { to: '/alerts', label: 'Alerts', icon: Bell, badge: true },
+    { to: '/notices', label: 'Notices', icon: Newspaper },
+    { to: '/profile', label: 'Profile', icon: UserRound }
   ],
   admin: [
     { to: '/command', label: 'Command', icon: LayoutDashboard },
     { to: '/upload', label: 'Upload', icon: UploadCloud },
     { to: '/broadcast', label: 'Broadcast', icon: Megaphone },
+    { to: '/notices', label: 'Notices', icon: Newspaper },
     { to: '/explorer', label: 'Explorer', icon: Table2 },
     { to: '/changes', label: 'Changes', icon: History },
-    { to: '/demo', label: 'Demo clock', icon: Clock3 }
+    { to: '/demo', label: 'Demo clock', icon: Clock3 },
+    { to: '/profile', label: 'Profile', icon: UserRound }
   ]
 };
 
@@ -83,6 +89,7 @@ export default function Shell() {
 
       <div className="md:pl-[84px] min-h-full flex flex-col">
         <TopBar onMenu={() => setMobileNav(true)} />
+        <NoticeTicker />
         <AnimatePresence>
           {banner && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
@@ -130,6 +137,35 @@ function RailItems({ nav }) {
         </NavLink>
       ))}
     </nav>
+  );
+}
+
+/** Scrolling strip of the latest notices, on every page */
+function NoticeTicker() {
+  const { user } = useApp();
+  const nav = useNavigate();
+  const { data } = useQuery({ queryKey: ['broadcasts', 'ticker'], queryFn: () => get('/broadcasts?limit=8'), enabled: !!user, refetchInterval: 60000 });
+  if (!data?.length) return null;
+  const items = [...data, ...data];
+  return (
+    <div className="mx-3 sm:mx-6 mt-3 flex items-center h-10 rounded-xl bg-surface border border-line/70 shadow-card overflow-hidden">
+      <button onClick={() => nav('/notices')} className="shrink-0 h-full flex items-center gap-1.5 px-3 bg-gradient-to-r from-[#12A150] to-emerald-500 text-white text-xs font-bold">
+        <Megaphone className="h-3.5 w-3.5" /><span className="hidden sm:inline">Notice board</span>
+      </button>
+      <div className="relative flex-1 overflow-hidden group">
+        <div className="flex w-max animate-marquee group-hover:[animation-play-state:paused]">
+          {items.map((a, i) => (
+            <button key={i} onClick={() => nav('/notices')} className="flex items-center gap-2 px-5 text-xs text-ink-2 hover:text-primary whitespace-nowrap">
+              <span className={clsx('h-1.5 w-1.5 rounded-full', a.severity === 'critical' ? 'bg-cancelled' : a.severity === 'warning' ? 'bg-rescheduled' : 'bg-primary')} />
+              <b className="text-ink font-semibold">{a.title}</b><span className="text-ink-3">· {a.by?.name}</span>
+            </button>
+          ))}
+        </div>
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-surface to-transparent" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface to-transparent" />
+      </div>
+      <button onClick={() => nav('/notices')} className="shrink-0 h-full px-3 text-xs font-semibold text-primary hover:bg-surface-2 flex items-center">All<ChevronRight className="h-3.5 w-3.5" /></button>
+    </div>
   );
 }
 
@@ -299,6 +335,12 @@ function UserMenu({ compact }) {
               </div>
             </div>
             <div className="h-px bg-line my-1" />
+            <button className="w-full flex items-center gap-2 h-10 px-3 rounded-xl text-sm font-medium hover:bg-surface-2" onClick={() => { setOpen(false); nav('/profile'); }}>
+              <UserRound className="h-4 w-4" />My profile
+            </button>
+            <button className="w-full flex items-center gap-2 h-10 px-3 rounded-xl text-sm font-medium hover:bg-surface-2" onClick={() => { setOpen(false); nav('/notices'); }}>
+              <Newspaper className="h-4 w-4" />Notice board
+            </button>
             <button className="w-full flex items-center gap-2 h-10 px-3 rounded-xl text-sm font-medium text-cancelled hover:bg-cancelled/10" onClick={() => { logout(); nav('/login'); }}>
               <LogOut className="h-4 w-4" />Sign out
             </button>

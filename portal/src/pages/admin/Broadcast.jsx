@@ -8,7 +8,8 @@ import { Megaphone, Users, GraduationCap, Presentation, Globe2, Layers, BookOpen
 import { get, post } from '../../lib/api';
 import { useNow } from '../../context/AppContext';
 import { relTime, dateKey, weekdayOf, addDays, fmtDay, atIST } from '../../lib/time';
-import { AnimatedNumber, PageHeader, spring } from '../../components/ui';
+import { AnimatedNumber, PageBanner, spring } from '../../components/ui';
+import { CATEGORY } from '../Notices';
 
 const AUD = [
   { type: 'all', label: 'Everyone', icon: Globe2 },
@@ -34,6 +35,7 @@ export default function Broadcast() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [severity, setSeverity] = useState('info');
+  const [category, setCategory] = useState('general');
   const [aud, setAud] = useState({ type: 'all', scheme: 'B', sections: [], courseCode: '' });
   const [cancelOn, setCancelOn] = useState(false);
   const [win, setWin] = useState(() => ({ date: nextFriday(now), from: '14:00', to: '18:00' }));
@@ -45,12 +47,12 @@ export default function Broadcast() {
   const preview = useQuery({ queryKey: ['bc-preview', audience], queryFn: () => post('/admin/broadcasts/preview', { audience }), enabled: valid && (aud.type !== 'course' || !!aud.courseCode) });
 
   const send = useMutation({
-    mutationFn: () => post('/admin/broadcasts', { title, body, severity, audience, cancelWindow: cancelOn ? win : undefined }),
+    mutationFn: () => post('/admin/broadcasts', { title, body, severity, category, audience, cancelWindow: cancelOn ? win : undefined }),
     onSuccess: r => {
       qc.invalidateQueries();
       confetti({ particleCount: 120, spread: 90, origin: { y: 0.6 }, colors: ['#12A150', '#4F46E5', '#7C3AED', '#F59E0B'], disableForReducedMotion: true });
       toast.success('Broadcast sent', { description: `${r.notified.toLocaleString('en-IN')} people alerted${r.cancelled ? ` · ${r.cancelled} classes cancelled` : ''}.` });
-      setTitle(''); setBody(''); setCancelOn(false); setSeverity('info');
+      setTitle(''); setBody(''); setCancelOn(false); setSeverity('info'); setCategory('general');
     },
     onError: e => toast.error(e.message)
   });
@@ -60,7 +62,13 @@ export default function Broadcast() {
 
   return (
     <div>
-      <PageHeader eyebrow="Reach everyone in one second" title="Broadcast" subtitle="Announcements go to the bell, a toast, and the notification centre. Urgent ones show a banner." />
+      <PageBanner icon={Megaphone} eyebrow="Reach everyone in one second" title="Broadcast" subtitle="Announcements go to the bell, a toast, the notice board and the notification centre. Urgent ones show a banner."
+        stats={[
+          { icon: Send, label: 'Notices sent', value: history.data?.length || 0 },
+          { icon: Users, label: 'People reached', value: (history.data || []).reduce((n, a) => n + (a.recipientCount || 0), 0) },
+          { icon: AlertTriangle, label: 'Important', value: (history.data || []).filter(a => a.severity !== 'info').length },
+          { icon: Globe2, label: 'Can reach now', value: preview.data?.total ?? 0 }
+        ]} />
       <div className="grid gap-5 xl:grid-cols-[1fr_400px]">
         <div className="card !rounded-2xl p-5 sm:p-6 space-y-6">
           <div>
@@ -88,6 +96,8 @@ export default function Broadcast() {
           </div>
 
           <div>
+            <div className="label mb-2">Category</div>
+            <div className="flex flex-wrap gap-2 mb-4">{Object.entries(CATEGORY).map(([k, c]) => <button key={k} type="button" onClick={() => setCategory(k)} className={clsx('chip !h-8 !px-3 border transition', category === k ? 'border-primary bg-primary/10 text-primary' : 'border-line text-ink-2 hover:border-primary/40')}><c.icon className="h-3.5 w-3.5" />{c.label}</button>)}</div>
             <div className="label mb-2">Priority</div>
             <div className="flex gap-2">{SEV.map(s => <button key={s.v} onClick={() => setSeverity(s.v)} className={clsx('btn !h-10 border', severity === s.v ? s.cls : 'border-line text-ink-2')}><s.icon className="h-4 w-4" />{s.label}</button>)}</div>
           </div>

@@ -49,7 +49,7 @@ export function ActionBar({ occ, onAction }) {
   }
   if (!acts.length) return <div className="text-xs text-ink-3">This class has started. Changes are closed.</div>;
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+    <div className="flex flex-wrap gap-2">
       {acts.map(a => <ActionButton key={a} a={a} onClick={() => onAction(a)} />)}
     </div>
   );
@@ -61,7 +61,7 @@ function ActionButton({ a, onClick, small }) {
     <motion.button whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }} transition={spring.snappy} onClick={onClick}
       className={clsx('group flex items-center gap-2 rounded-xl border border-line bg-surface hover:shadow-lift transition-shadow font-semibold text-sm', small ? 'h-10 px-3' : 'h-12 px-3.5')}>
       <span className={clsx('h-7 w-7 rounded-lg grid place-items-center', A.soft)}><A.icon className={clsx('h-4 w-4', A.tone)} /></span>
-      <span className="text-ink">{A.label}</span>
+      <span className="text-ink whitespace-nowrap">{A.label}</span>
     </motion.button>
   );
 }

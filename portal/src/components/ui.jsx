@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useSpring, useTransform, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
+import { Bell, CalendarDays, MapPin } from 'lucide-react';
 import { displayStatus, TONE, courseHue, shortCourse } from '../lib/status';
 
 export const spring = {
@@ -122,16 +123,89 @@ export function Segmented({ options, value, onChange, id, className }) {
   );
 }
 
-export function PageHeader({ title, subtitle, right, eyebrow }) {
+/**
+ * The one page header every screen uses: KIIT gradient banner, eyebrow, title,
+ * subtitle, actions on the right and an optional row of glass stat tiles.
+ */
+export function PageBanner({ eyebrow, title, subtitle, icon: Icon, actions, stats, children, art = true }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
-      <div>
-        {eyebrow && <div className="label mb-1">{eyebrow}</div>}
-        <h1 className="text-2xl sm:text-[28px] font-extrabold text-ink">{title}</h1>
-        {subtitle && <p className="text-sm text-ink-2 mt-1">{subtitle}</p>}
+    <motion.section className="relative overflow-hidden rounded-hero banner-bg animate-gradient text-white shadow-lift mb-6"
+      initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.gentle}>
+      {/* decoration */}
+      <div className="absolute inset-0 opacity-[0.13]" style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 1px)', backgroundSize: '18px 18px' }} />
+      <div className="absolute -top-24 right-24 h-64 w-64 rounded-full bg-[#12A150]/40 blur-3xl" />
+      <div className="absolute -bottom-28 -left-10 h-64 w-64 rounded-full bg-pink-400/25 blur-3xl" />
+      {art && <img src="/kiit-logo.png" alt="" aria-hidden className="pointer-events-none select-none absolute -right-12 -bottom-16 h-72 w-72 opacity-[0.10] animate-spin-slow" />}
+      {art && !actions && (
+        <div className="hidden xl:block absolute right-44 top-20">
+          <FloatTile icon={Bell} className="-translate-x-28 -translate-y-10" delay="0s" />
+          <FloatTile icon={CalendarDays} className="translate-x-0 -translate-y-14" delay="1.2s" />
+          <FloatTile icon={MapPin} className="-translate-x-12 translate-y-6" delay="2.4s" />
+        </div>
+      )}
+
+      <div className="relative p-5 sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-2xl">
+            {eyebrow && (
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/20 backdrop-blur px-3 h-7 text-[11px] font-semibold uppercase tracking-wider">
+                {Icon && <Icon className="h-3.5 w-3.5" />}{eyebrow}
+              </div>
+            )}
+            <h1 className="mt-3 text-[26px] sm:text-[34px] leading-tight font-extrabold tracking-tight">{title}</h1>
+            {subtitle && <p className="mt-1.5 text-sm sm:text-[15px] text-white/80">{subtitle}</p>}
+          </div>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+        {children && <div className="mt-4">{children}</div>}
+        {stats?.length > 0 && (
+          <motion.div className={clsx('mt-5 grid gap-2.5', stats.length >= 4 ? 'grid-cols-2 lg:grid-cols-4' : stats.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}
+            variants={stagger.container} initial="hidden" animate="show">
+            {stats.map(s => (
+              <motion.div key={s.label} variants={stagger.item} className="rounded-2xl bg-white/12 border border-white/20 backdrop-blur-md px-3.5 py-3 flex items-center gap-3 min-w-0" style={{ background: 'rgb(255 255 255 / 0.12)' }}>
+                {s.icon && <div className="h-9 w-9 shrink-0 rounded-xl bg-white/20 grid place-items-center"><s.icon className="h-[18px] w-[18px]" /></div>}
+                <div className="min-w-0">
+                  <div className="font-display text-xl sm:text-2xl font-extrabold leading-none truncate">
+                    {typeof s.value === 'number' ? <AnimatedNumber value={s.value} /> : s.value}{s.suffix && <span className="text-sm font-bold text-white/70">{s.suffix}</span>}
+                  </div>
+                  <div className="text-[11px] text-white/75 font-medium mt-1 truncate">{s.label}</div>
+                </div>
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
       </div>
-      {right}
+    </motion.section>
+  );
+}
+
+function FloatTile({ icon: Icon, className, delay }) {
+  return (
+    <div className={clsx('absolute', className)}>
+      <div className="h-14 w-14 rounded-2xl bg-white/15 border border-white/25 backdrop-blur-md grid place-items-center shadow-xl animate-float" style={{ animationDelay: delay }}>
+        <Icon className="h-6 w-6" />
+      </div>
     </div>
+  );
+}
+
+/** Older name, kept so every page renders the same banner */
+export function PageHeader({ right, ...props }) {
+  return <PageBanner actions={right} {...props} />;
+}
+
+/** Card with the standard header row used across pages */
+export function Panel({ icon: Icon, title, right, children, className, tone = 'text-primary', bodyClass }) {
+  return (
+    <section className={clsx('card !rounded-2xl overflow-hidden', className)}>
+      {title && (
+        <div className="flex items-center justify-between gap-2 px-4 h-14 border-b border-line">
+          <div className="flex items-center gap-2 min-w-0">{Icon && <Icon className={clsx('h-4 w-4 shrink-0', tone)} />}<h3 className="font-display font-bold truncate">{title}</h3></div>
+          {right}
+        </div>
+      )}
+      <div className={bodyClass}>{children}</div>
+    </section>
   );
 }
 

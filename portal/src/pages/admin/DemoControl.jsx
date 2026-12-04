@@ -26,7 +26,7 @@ export default function DemoControl() {
 
   return (
     <div className="max-w-5xl">
-      <PageHeader eyebrow="Presenter tools" title="Demo clock" subtitle="Move time for every open window at once. Reminders, live status and countdowns follow this clock." />
+      <PageHeader icon={Clock3} eyebrow="Presenter tools" title="Demo clock" subtitle="Move time for every open window at once. Reminders, live status and countdowns follow this clock." />
       <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <section className="relative overflow-hidden rounded-hero p-7 text-white shadow-lift bg-[linear-gradient(135deg,#312E81,#4F46E5,#7C3AED)]">
           <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-fuchsia-400/30 blur-3xl" />
