@@ -17,10 +17,7 @@ async function connectDatabase() {
     
     console.log('Connecting to MongoDB...');
     
-    await mongoose.connect(mongoUri, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    });
+    await mongoose.connect(mongoUri);
 
     isConnected = true;
     console.log('✓ MongoDB connected successfully');

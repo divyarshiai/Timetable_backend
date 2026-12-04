@@ -12,6 +12,13 @@ const timetableRoutes = require('./routes/timetable');
 const studentsRoutes = require('./routes/students');
 const notificationsRoutes = require('./routes/notifications');
 const teachersRoutes = require('./routes/teachers');
+const portalRoutes = require('./routes/portal');
+const { router: demoRoutes, DEMO } = require('./routes/demo');
+const http = require('http');
+const realtime = require('../services/realtime');
+const clock = require('../services/clock');
+const directory = require('../services/directory');
+const reminderEngine = require('../services/reminderEngine');
 
 // Create Express app
 const app = express();
@@ -45,7 +52,7 @@ const corsOptions = {
     callback(null, false);
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   exposedHeaders: ['Authorization']
 };
@@ -97,6 +104,15 @@ app.use('/api/timetable', timetableRoutes);
 app.use('/api/students', studentsRoutes);
 app.use('/api/teachers', teachersRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/demo', demoRoutes);
+app.use('/api', portalRoutes);
+
+// Serve the built portal (npm run demo) from the same origin
+const portalDist = path.join(__dirname, '../portal/dist');
+if (process.env.SERVE_PORTAL === '1' && fs.existsSync(portalDist)) {
+  app.use(express.static(portalDist, { index: false, maxAge: '1h' }));
+  app.get(/^\/(?!api\/|socket\.io\/|health).*/, (req, res) => res.sendFile(path.join(portalDist, 'index.html')));
+}
 
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
@@ -127,7 +143,15 @@ async function startServer() {
     // Refuse to start without a strong JWT secret
     require('../utils/jwt').getJwtSecret();
     await connectDatabase();
-    app.listen(PORT, () => {
+    await clock.load();
+    const stats = await directory.reload();
+    const server = http.createServer(app);
+    realtime.init(server, corsOptions);
+    reminderEngine.start();
+    server.listen(PORT, () => {
+      console.log(`Directory: ${stats.classes} classes, ${stats.students} students, ${stats.teachers} teachers`);
+      if (DEMO) console.log('DEMO MODE: persona quick-login and demo clock are enabled (localhost only)');
+      if (process.env.SERVE_PORTAL === '1') console.log(`Portal: http://localhost:${PORT}`);
       console.log('='.repeat(60));
       console.log('Timetable Notification System API');
       console.log('='.repeat(60));

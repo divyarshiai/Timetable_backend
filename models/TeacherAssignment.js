@@ -40,7 +40,8 @@ const teacherAssignmentSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
-  }
+  },
+  seedTag: { type: String, default: null, index: true }
 }, {
   timestamps: true
 });

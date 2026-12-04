@@ -4,60 +4,63 @@ const { getStudentModel } = require('../models/Student');
 const { getJwtSecret } = require('../utils/jwt');
 
 /**
+ * Resolve a JWT to a normalized user, or null.
+ * Shared by REST middleware and Socket.IO auth.
+ * Shape: { _id, id, role, name, email, username?, model: 'User'|'Student', studentId? }
+ */
+async function resolveUserFromToken(token) {
+  if (!token) return null;
+  let decoded;
+  try {
+    decoded = jwt.verify(token, getJwtSecret());
+  } catch (e) {
+    return null;
+  }
+  const User = getUserModel();
+  const admin = await User.findById(decoded.userId).select('-password').lean();
+  if (admin) {
+    if (admin.isActive === false) return null;
+    return {
+      _id: admin._id, id: String(admin._id), role: admin.role === 'admin' ? 'admin' : 'user',
+      name: admin.name || admin.username, username: admin.username, email: admin.email, model: 'User'
+    };
+  }
+  const Student = getStudentModel();
+  const student = await Student.findById(decoded.userId).select('-password').lean();
+  if (!student || student.isActive === false) return null;
+  return {
+    _id: student._id, id: String(student._id), role: student.role, name: student.name,
+    email: student.email, studentId: student.studentId, model: 'Student',
+    scheme: student.scheme || null, homeSection: student.homeSection || null
+  };
+}
+
+function bearerToken(req) {
+  const authHeader = req.headers['authorization'];
+  return authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+}
+
+/**
  * Verify JWT token and authenticate user (admin, student, or teacher)
  */
 async function authenticateToken(req, res, next) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
-
+    const token = bearerToken(req);
     if (!token) {
       return res.status(401).json({
         success: false,
         message: 'Access token required. Please provide token in Authorization header.'
       });
     }
-
-    const jwtSecret = getJwtSecret();
-    
-    try {
-      const decoded = jwt.verify(token, jwtSecret);
-      
-      // Try to find in User model (admin) first
-      const User = getUserModel();
-      let user = await User.findById(decoded.userId).select('-password');
-      
-      // If not found in User, try Student model (student/teacher)
-      if (!user) {
-        const Student = getStudentModel();
-        const student = await Student.findById(decoded.userId).select('-password');
-        if (student && student.isActive) {
-          // Convert student to user-like object for consistency
-          user = {
-            _id: student._id,
-            email: student.email,
-            name: student.name,
-            role: student.role,
-            studentId: student.studentId
-          };
-        }
-      }
-      
-      if (!user || (user.isActive === false)) {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid or inactive user'
-        });
-      }
-
-      req.user = user;
-      next();
-    } catch (error) {
-      return res.status(403).json({
+    const user = await resolveUserFromToken(token);
+    if (!user) {
+      return res.status(401).json({
         success: false,
         message: 'Invalid or expired token'
       });
     }
+    req.user = user;
+    next();
   } catch (error) {
     return res.status(500).json({
       success: false,
@@ -65,6 +68,16 @@ async function authenticateToken(req, res, next) {
       error: error.message
     });
   }
+}
+
+/**
+ * Allow only the given roles
+ */
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (req.user && roles.includes(req.user.role)) return next();
+    return res.status(403).json({ success: false, message: `Requires role: ${roles.join(' or ')}` });
+  };
 }
 
 /**
@@ -114,47 +127,17 @@ function requireAdminOrTeacher(req, res, next) {
  */
 async function optionalAuth(req, res, next) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-
-    if (token) {
-      const jwtSecret = getJwtSecret();
-      try {
-        const decoded = jwt.verify(token, jwtSecret);
-        
-        // Try User model first (admin)
-        const User = getUserModel();
-        let user = await User.findById(decoded.userId).select('-password');
-        
-        // If not found, try Student model (student/teacher)
-        if (!user) {
-          const Student = getStudentModel();
-          const student = await Student.findById(decoded.userId).select('-password');
-          if (student && student.isActive) {
-            user = {
-              _id: student._id,
-              email: student.email,
-              name: student.name,
-              role: student.role,
-              studentId: student.studentId
-            };
-          }
-        }
-        
-        if (user && (user.isActive !== false)) {
-          req.user = user;
-        }
-      } catch (error) {
-        // Ignore token errors for optional auth
-      }
-    }
-    next();
-  } catch (error) {
-    next();
+    const user = await resolveUserFromToken(bearerToken(req));
+    if (user) req.user = user;
+  } catch (e) {
+    // ignore
   }
+  next();
 }
 
 module.exports = {
+  resolveUserFromToken,
+  requireRole,
   authenticateToken,
   requireAdmin,
   requireTeacher,
