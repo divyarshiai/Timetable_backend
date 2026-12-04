@@ -1,6 +1,8 @@
 /**
  * Demo helpers (mounted at /api/demo). Only active when DEMO_MODE=1 and not in
- * production. One-click persona login additionally requires a loopback request.
+ * production. One-click persona login additionally requires a direct loopback
+ * request, unless DEMO_PUBLIC=1: a hosted demo with synthetic data only, where
+ * anyone with the link may sign in as a persona.
  */
 const express = require('express');
 const router = express.Router();
@@ -14,10 +16,13 @@ const occurrences = require('../../services/occurrenceService');
 const dir = require('../../services/directory');
 const T = require('../../services/time');
 
-const DEMO = process.env.DEMO_MODE === '1' && process.env.NODE_ENV !== 'production';
+const PUBLIC_DEMO = process.env.DEMO_MODE === '1' && process.env.DEMO_PUBLIC === '1';
+const DEMO = PUBLIC_DEMO || (process.env.DEMO_MODE === '1' && process.env.NODE_ENV !== 'production');
 
 function isLoopback(req) {
   const ip = (req.socket && req.socket.remoteAddress) || '';
+  // A request relayed by a reverse proxy also arrives from loopback: not local
+  if (req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.headers.forwarded) return false;
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 }
 
@@ -48,7 +53,7 @@ router.get('/config', async (req, res) => {
 });
 
 router.post('/login-as', async (req, res) => {
-  if (!isLoopback(req)) return res.status(403).json({ success: false, message: 'Persona login only works on this computer' });
+  if (!PUBLIC_DEMO && !isLoopback(req)) return res.status(403).json({ success: false, message: 'Persona login only works on this computer' });
   const key = String((req.body || {}).key || '');
   const list = await personas();
   const p = list.find(x => x.key === key);

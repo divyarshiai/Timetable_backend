@@ -37,7 +37,8 @@ const PER_SECTION = Number(process.env.SEED_STUDENTS_PER_SECTION) || 60;
 const TAG = 'demo';
 const DOMAIN = 'demo.kiit.local';
 
-if (process.env.NODE_ENV === 'production') { console.error('Refusing to seed in production.'); process.exit(1); }
+// A hosted demo server (DEMO_PUBLIC=1) holds only demo data, so it may be reseeded
+if (process.env.NODE_ENV === 'production' && process.env.DEMO_PUBLIC !== '1') { console.error('Refusing to seed in production.'); process.exit(1); }
 const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/timetable-system';
 if (!/^mongodb:\/\/(localhost|127\.0\.0\.1)/.test(uri)) { console.error('Refusing to seed a non-local database.'); process.exit(1); }
 
